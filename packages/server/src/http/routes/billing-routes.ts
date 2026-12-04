@@ -68,14 +68,10 @@ export function billingRoutes(ctx: AppContext) {
       [auth.record.userId],
     )
     if (!row || row.plan === 'free') return c.json({ error: 'No paid subscription to cancel.' }, 409)
-    if (row.provider_subscription_id) {
-      return c.json({ error: 'This provider subscription must be cancelled through the payment provider. No cancellation was submitted.' }, 501)
-    }
-    ctx.db.run(
-      "UPDATE customer_subscriptions SET cancel_at_period_end = 1, updated_at = ? WHERE id = ?",
-      [new Date().toISOString(), row.id],
-    )
-    return c.json({ cancelAtPeriodEnd: true })
+    // Never mark a paid subscription cancelled locally while the payment
+    // provider may continue collecting renewals. Provider-side cancellation
+    // must be confirmed before this record is changed.
+    return c.json({ error: 'Provider-side cancellation is not configured yet. No cancellation was submitted.' }, 501)
   })
 
   // Flutterwave webhook: only signed successful USD payments can grant paid access.
@@ -141,8 +137,9 @@ export function billingRoutes(ctx: AppContext) {
 
     const email = typeof verified.customer?.email === 'string' ? verified.customer.email.trim().toLowerCase() : ''
     const plan = verified.meta?.plan
+    const providerSubscriptionId = verified.subscription_id
     const expectedAmount = plan === 'premium' ? 15 : plan === 'professional' ? 30 : 0
-    if (!email || !expectedAmount || Number(verified.amount) !== expectedAmount || verified.currency !== 'USD') {
+    if (!email || !expectedAmount || providerSubscriptionId == null || Number(verified.amount) !== expectedAmount || verified.currency !== 'USD') {
       ctx.db.run('UPDATE payment_webhook_events SET processed_at = ? WHERE id = ?', [new Date().toISOString(), inserted])
       return c.json({ received: true, ignored: true })
     }
@@ -169,7 +166,7 @@ export function billingRoutes(ctx: AppContext) {
           (id, account_id, plan, status, provider, provider_customer_id, provider_subscription_id,
            current_period_start, current_period_end, cancel_at_period_end, created_at, updated_at)
          VALUES (?, ?, ?, 'active', 'flutterwave', ?, ?, ?, ?, 0, ?, ?)`,
-        [subscriptionId, account.id, plan, email, data.subscription_id == null ? null : String(data.subscription_id),
+        [subscriptionId, account.id, plan, email, String(providerSubscriptionId),
           now.toISOString(), periodEnd.toISOString(), now.toISOString(), now.toISOString()],
       )
       ctx.db.run('UPDATE payment_webhook_events SET processed_at = ? WHERE id = ?', [now.toISOString(), inserted])
