@@ -17,6 +17,20 @@ function constantTimeTextEqual(a: string, b: string): boolean {
 export function billingRoutes(ctx: AppContext) {
   const app = new Hono()
 
+  // The account API uses an HttpOnly cookie, so reject cross-origin browser
+  // mutations. Non-browser webhook clients do not use this route.
+  app.use('/api/v1/account/*', async (c, next) => {
+    if (c.req.method !== 'POST') return next()
+    const configuredUrl = process.env.JIGO_APP_URL
+    const requestOrigin = c.req.header('Origin')
+    let expectedOrigin = ''
+    try { expectedOrigin = configuredUrl ? new URL(configuredUrl).origin : '' } catch { expectedOrigin = '' }
+    if (!expectedOrigin || !requestOrigin || requestOrigin !== expectedOrigin) {
+      return c.json({ error: 'Request origin is not allowed.' }, 403)
+    }
+    await next()
+  })
+
   app.get('/api/v1/account/subscription', (c) => {
     const raw = sessionKey(c.req.header('Cookie'))
     const auth = raw ? ctx.apiKeyManager.validate(raw) : null
@@ -51,10 +65,10 @@ export function billingRoutes(ctx: AppContext) {
       prioritySupport: plan === 'professional',
     }
     return c.json({
-      plan, status: active ? row.status : 'active',
-      currentPeriodStart: row?.current_period_start ?? null,
-      currentPeriodEnd: row?.current_period_end ?? null,
-      cancelAtPeriodEnd: Boolean(row?.cancel_at_period_end),
+      plan, status: active ? refreshed.status : (refreshed?.status ?? 'active'),
+      currentPeriodStart: refreshed?.current_period_start ?? null,
+      currentPeriodEnd: refreshed?.current_period_end ?? null,
+      cancelAtPeriodEnd: Boolean(refreshed?.cancel_at_period_end),
       entitlements,
     })
   })
