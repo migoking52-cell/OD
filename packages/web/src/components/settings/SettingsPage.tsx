@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { CheckCircle2, Monitor, Moon, RefreshCw, Server, Sun } from 'lucide-react'
+import { CheckCircle2, Monitor, Moon, RefreshCw, Server, Sun, Crown, Users } from 'lucide-react'
 import { getHealth, getPluginHealth, getWorkbench } from '../../lib/api'
 import { useAppStore } from '../../stores/appStore'
 import type { RAGProfile, WorkbenchResponse } from '../../lib/types'
@@ -170,6 +170,64 @@ export function SettingsPage() {
                     : t('settings.profile.preciseDesc')}
               </p>
             </SettingCard>
+
+            <section className="rounded-lg border border-violet-200 bg-white p-5 shadow-sm lg:col-span-2">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-violet-700">JIGO MEMBERSHIPS</p>
+                  <h3 className="mt-1 text-[18px] font-semibold text-slate-950">Choose the way you use jigo</h3>
+                  <p className="mt-1 max-w-2xl text-[13px] leading-5 text-slate-500">Plans and prices are shown for preview. Registration, billing and paid entitlements are not active yet.</p>
+                </div>
+                <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-[11px] font-semibold text-amber-800">Preview · Payments unavailable</span>
+              </div>
+              <div className="mt-5 grid gap-4 md:grid-cols-3">
+                <div className="rounded-xl border border-slate-200 p-4">
+                  <p className="text-[14px] font-semibold text-slate-900">Free</p>
+                  <p className="mt-2 text-[30px] font-bold tracking-tight text-slate-950">$0<span className="text-[12px] font-normal text-slate-400"> / month</span></p>
+                  <ul className="mt-4 space-y-2 text-[12px] leading-5 text-slate-600">
+                    <li>• Advertisements</li>
+                    <li>• Basic AI usage</li>
+                    <li>• Basic information connections</li>
+                    <li>• Basic search and organization</li>
+                  </ul>
+                  <p className="mt-5 rounded-lg bg-slate-50 px-3 py-2 text-center text-[12px] font-medium text-slate-500">Included plan concept</p>
+                </div>
+                <div className="rounded-xl border-2 border-violet-300 bg-violet-50/40 p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[14px] font-semibold text-slate-900">Premium</p>
+                    <span className="rounded-full bg-violet-100 px-2 py-1 text-[10px] font-bold text-violet-800">POPULAR</span>
+                  </div>
+                  <p className="mt-2 text-[30px] font-bold tracking-tight text-slate-950">$15<span className="text-[12px] font-normal text-slate-400"> / month</span></p>
+                  <ul className="mt-4 space-y-2 text-[12px] leading-5 text-slate-600">
+                    <li>• No advertisements</li>
+                    <li>• Higher AI usage limits</li>
+                    <li>• More connected information sources</li>
+                    <li>• Advanced search and organization</li>
+                    <li>• Saved knowledge</li>
+                  </ul>
+                  <button type="button" disabled className="mt-5 w-full rounded-lg bg-violet-700 px-3 py-2.5 text-[12px] font-semibold text-white opacity-55">Upgrade coming soon</button>
+                </div>
+                <div className="rounded-xl border border-slate-200 p-4">
+                  <div className="flex items-center gap-2">
+                    <Crown size={15} className="text-violet-700" />
+                    <p className="text-[14px] font-semibold text-slate-900">Professional</p>
+                  </div>
+                  <p className="mt-2 text-[30px] font-bold tracking-tight text-slate-950">$30<span className="text-[12px] font-normal text-slate-400"> / month</span></p>
+                  <ul className="mt-4 space-y-2 text-[12px] leading-5 text-slate-600">
+                    <li>• Everything in Premium</li>
+                    <li>• More AI capacity</li>
+                    <li>• Advanced document analysis</li>
+                    <li>• Team collaboration</li>
+                    <li>• Priority support</li>
+                  </ul>
+                  <button type="button" disabled className="mt-5 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-[12px] font-semibold text-slate-500">Upgrade coming soon</button>
+                </div>
+              </div>
+              <div className="mt-4 flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-3 text-[12px] leading-5 text-slate-500">
+                <Users size={15} className="mt-0.5 shrink-0" />
+                <span>Professional team seats, AI quotas, advertisement controls and saved-knowledge limits will be enforced by the server after the account and subscription services are implemented.</span>
+              </div>
+            </section>
 
             <SettingCard title={t('settings.server')} description={t('settings.serverDesc')}>
               <div className="grid gap-3 sm:grid-cols-2">
