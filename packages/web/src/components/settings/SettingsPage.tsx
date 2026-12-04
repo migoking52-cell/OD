@@ -6,6 +6,24 @@ import { useAppStore } from '../../stores/appStore'
 import type { RAGProfile, WorkbenchResponse } from '../../lib/types'
 import { translate as tr } from '../../lib/i18n'
 
+interface SubscriptionInfo {
+  plan: 'free' | 'premium' | 'professional'
+  status: string
+  currentPeriodStart: string | null
+  currentPeriodEnd: string | null
+  cancelAtPeriodEnd: boolean
+  entitlements: {
+    ads: boolean
+    aiUsage: string
+    informationSources: string
+    advancedSearchAndOrganization: boolean
+    savedKnowledge: boolean
+    documentAnalysis: boolean
+    teamCollaboration: boolean
+    prioritySupport: boolean
+  }
+}
+
 interface BenchmarkModel {
   name: string
   version: string
@@ -39,7 +57,7 @@ export function SettingsPage() {
   const t = (key: string, values?: Record<string, string | number>) => tr(locale, key, values)
   const [health, setHealth] = useState<{ status: string; version: string } | null>(null)
   const [workbench, setWorkbench] = useState<WorkbenchResponse | null>(null)
-  const [models, setModels] = useState<BenchmarkModel[]>([])
+  const [models, setModels] = useState<BenchmarkModel[]>([])\n  const [subscription, setSubscription] = useState<SubscriptionInfo | null>(null)\n  const [subscriptionError, setSubscriptionError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -64,6 +82,15 @@ export function SettingsPage() {
           generation: null,
           embedding: null,
         })))
+      try {
+        const response = await fetch('/api/v1/account/subscription', { credentials: 'same-origin' })
+        if (!response.ok) throw new Error(response.status === 401 ? 'Sign in to view your membership.' : 'Membership information is temporarily unavailable.')
+        setSubscription(await response.json() as SubscriptionInfo)
+        setSubscriptionError(null)
+      } catch (subscriptionErr) {
+        setSubscription(null)
+        setSubscriptionError(subscriptionErr instanceof Error ? subscriptionErr.message : 'Membership information is temporarily unavailable.')
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : t('settings.subtitle'))
     } finally {
@@ -175,11 +202,25 @@ export function SettingsPage() {
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-violet-700">JIGO MEMBERSHIPS</p>
-                  <h3 className="mt-1 text-[18px] font-semibold text-slate-950">Choose the way you use jigo</h3>
-                  <p className="mt-1 max-w-2xl text-[13px] leading-5 text-slate-500">Plans and prices are shown for preview. Registration, billing and paid entitlements are not active yet.</p>
+                  <h3 className="mt-1 text-[18px] font-semibold text-slate-950">Your membership</h3>
+                  <p className="mt-1 max-w-2xl text-[13px] leading-5 text-slate-500">Your current plan is loaded from your jigo account. Paid upgrades are not available yet.</p>
                 </div>
-                <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-[11px] font-semibold text-amber-800">Preview · Payments unavailable</span>
+                <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-[11px] font-semibold text-amber-800">Payments not enabled</span>
               </div>
+              {subscriptionError && <p role="status" className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-800">{subscriptionError}</p>}
+              {subscription && <div className="mt-4 rounded-xl border border-violet-200 bg-violet-50/50 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div><p className="text-[11px] font-semibold uppercase tracking-wide text-violet-700">CURRENT PLAN</p><p className="mt-1 text-[20px] font-bold capitalize text-slate-950">{subscription.plan}</p></div>
+                  <span className="rounded-full bg-white px-3 py-1 text-[11px] font-semibold capitalize text-slate-700">{subscription.status.replaceAll('_', ' ')}</span>
+                </div>
+                <div className="mt-3 grid gap-2 text-[12px] text-slate-600 sm:grid-cols-2">
+                  <p>Advertisements: <strong>{subscription.entitlements.ads ? 'On' : 'Off'}</strong></p>
+                  <p>AI usage: <strong className="capitalize">{subscription.entitlements.aiUsage}</strong></p>
+                  <p>Information sources: <strong className="capitalize">{subscription.entitlements.informationSources}</strong></p>
+                  <p>Saved knowledge: <strong>{subscription.entitlements.savedKnowledge ? 'Included' : 'Not included'}</strong></p>
+                </div>
+                {subscription.currentPeriodEnd && <p className="mt-3 text-[11px] text-slate-500">Current period ends {new Date(subscription.currentPeriodEnd).toLocaleDateString()}</p>}
+              </div>}
               <div className="mt-5 grid gap-4 md:grid-cols-3">
                 <div className="rounded-xl border border-slate-200 p-4">
                   <p className="text-[14px] font-semibold text-slate-900">Free</p>
