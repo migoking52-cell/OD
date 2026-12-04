@@ -122,7 +122,12 @@ export function customerAuthRoutes(ctx: AppContext) {
     }
 
     const token = createOneTimeToken(ctx, accountId, 'email_verification')
-    const verifyUrl = new URL('/verify-email', c.req.url)
+    const appBaseUrl = process.env.JIGO_APP_URL
+    if (!appBaseUrl) {
+      ctx.db.run('DELETE FROM customer_accounts WHERE id = ?', [accountId])
+      return c.json({ error: 'Account email URL is not configured.' }, 503)
+    }
+    const verifyUrl = new URL('/verify-email', appBaseUrl)
     verifyUrl.searchParams.set('token', token)
     const sent = await sendAccountEmail(email, 'Verify your jigo email', `<p>Welcome to jigo.</p><p>Verify your email using the link below. This link expires in 30 minutes.</p><p><a href="${verifyUrl.toString()}">Verify email</a></p>`)
     if (!sent) {
@@ -209,7 +214,9 @@ export function customerAuthRoutes(ctx: AppContext) {
     )
     if (account) {
       const token = createOneTimeToken(ctx, account.id, 'password_reset')
-      const resetUrl = new URL('/reset-password', c.req.url)
+      const appBaseUrl = process.env.JIGO_APP_URL
+      if (!appBaseUrl) return c.json({ message: 'If the account exists, recovery instructions will be sent.' }, 202)
+      const resetUrl = new URL('/reset-password', appBaseUrl)
       resetUrl.searchParams.set('token', token)
       await sendAccountEmail(account.email, 'Reset your jigo password', `<p>Use the link below to reset your password. It expires in 30 minutes.</p><p><a href="${resetUrl.toString()}">Reset password</a></p>`)
     }
