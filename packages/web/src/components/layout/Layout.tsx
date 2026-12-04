@@ -48,11 +48,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
         : 'bg-emerald-500'
 
   return (
-    <div className="flex h-screen overflow-hidden bg-white text-slate-950">
+    <div className="flex h-dvh min-h-dvh overflow-hidden bg-white text-slate-950">
       <Sidebar />
       <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="flex h-[72px] items-center justify-end border-b border-slate-200 bg-white px-3 sm:px-5 xl:px-7">
-          <div className="flex items-center gap-2.5 sm:gap-4 xl:gap-6">
+        <header className="flex h-[64px] min-h-[64px] items-center justify-end border-b border-slate-200 bg-white px-2 sm:h-[72px] sm:min-h-[72px] sm:px-5 xl:px-7">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-4 xl:gap-6">
             <button
               type="button"
               onClick={() => setPage(setupRequired ? 'chat' : 'health')}
@@ -64,7 +64,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
               <span className="hidden sm:inline">{statusLabel}</span>
             </button>
             <a
-              href="https://joungminsung.github.io/OpenDocuments/"
+              href="https://github.com/migoking52-cell/OD"
               target="_blank"
               rel="noreferrer"
               className="text-slate-500 hover:text-slate-900"
