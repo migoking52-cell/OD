@@ -82,6 +82,24 @@ function consumeToken(ctx: AppContext, token: string, purpose: 'email_verificati
 export function customerAuthRoutes(ctx: AppContext) {
   const app = new Hono()
 
+  // These endpoints are intended for the first-party browser client. Require
+  // an exact configured Origin to prevent cross-site form submissions and
+  // login-CSRF attempts from sibling or unrelated sites.
+  app.use('/auth/customer/*', async (c, next) => {
+    const configuredUrl = process.env.JIGO_APP_URL
+    const requestOrigin = c.req.header('Origin')
+    let expectedOrigin = ''
+    try {
+      expectedOrigin = configuredUrl ? new URL(configuredUrl).origin : ''
+    } catch {
+      expectedOrigin = ''
+    }
+    if (!expectedOrigin || !requestOrigin || requestOrigin !== expectedOrigin) {
+      return c.json({ error: 'Request origin is not allowed.' }, 403)
+    }
+    await next()
+  })
+
   app.post('/auth/customer/register', async (c) => {
     if (ctx.config.mode !== 'team') return c.json({ error: 'Customer accounts require team mode.' }, 409)
     if (!process.env.RESEND_API_KEY || !process.env.JIGO_EMAIL_FROM) {
