@@ -1,6 +1,7 @@
 <p align="center">
-  <h1 align="center">OpenDocuments</h1>
-  <p align="center"><strong>Self-hosted RAG platform for AI document search across GitHub, Notion, Google Drive, Confluence, S3, local files, and web sources</strong></p>
+  <h1 align="center">Jigo</h1>
+  <p align="center"><strong>Your information, all in one place.</strong></p>
+  <p align="center">Jigo is an adapted, rebranded fork of the OpenDocuments project: a self-hosted AI search workspace for connected documents and knowledge sources.</p>
 </p>
 
 <p align="center">
