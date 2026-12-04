@@ -65,14 +65,18 @@ function createOneTimeToken(ctx: AppContext, accountId: string, purpose: 'email_
 }
 
 function consumeToken(ctx: AppContext, token: string, purpose: 'email_verification' | 'password_reset') {
-  const row = ctx.db.get<{ id: string; account_id: string }>(
-    `SELECT id, account_id FROM account_tokens
-     WHERE token_hash = ? AND purpose = ? AND consumed_at IS NULL AND expires_at > ?`,
-    [tokenHash(token), purpose, new Date().toISOString()],
-  )
-  if (!row) return null
-  ctx.db.run('UPDATE account_tokens SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL', [new Date().toISOString(), row.id])
-  return row.account_id
+  // Read and consume within one database transaction so concurrent requests
+  // cannot both use the same verification or password-reset token.
+  return ctx.db.transaction(() => {
+    const row = ctx.db.get<{ id: string; account_id: string }>(
+      `SELECT id, account_id FROM account_tokens
+       WHERE token_hash = ? AND purpose = ? AND consumed_at IS NULL AND expires_at > ?`,
+      [tokenHash(token), purpose, new Date().toISOString()],
+    )
+    if (!row) return null
+    ctx.db.run('UPDATE account_tokens SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL', [new Date().toISOString(), row.id])
+    return row.account_id
+  })
 }
 
 export function customerAuthRoutes(ctx: AppContext) {
