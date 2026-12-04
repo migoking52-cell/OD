@@ -28,8 +28,18 @@ export function billingRoutes(ctx: AppContext) {
       'SELECT plan, status, current_period_start, current_period_end, cancel_at_period_end FROM customer_subscriptions WHERE account_id = ? ORDER BY created_at DESC LIMIT 1',
       [auth.record.userId],
     )
-    const active = row && ['active', 'trialing'].includes(row.status)
-    const plan = active ? row.plan : 'free'
+    if (row && row.cancel_at_period_end && row.current_period_end && Date.parse(row.current_period_end) <= Date.now()) {
+      ctx.db.run(
+        "UPDATE customer_subscriptions SET status = 'expired', updated_at = ? WHERE account_id = ? AND status IN ('active', 'trialing') AND cancel_at_period_end = 1 AND current_period_end <= ?",
+        [new Date().toISOString(), auth.record.userId, new Date().toISOString()],
+      )
+    }
+    const refreshed = ctx.db.get<{ plan: string; status: string; current_period_start: string | null; current_period_end: string | null; cancel_at_period_end: number }>(
+      'SELECT plan, status, current_period_start, current_period_end, cancel_at_period_end FROM customer_subscriptions WHERE account_id = ? ORDER BY created_at DESC LIMIT 1',
+      [auth.record.userId],
+    ) || row
+    const active = refreshed && ['active', 'trialing'].includes(refreshed.status)
+    const plan = active ? refreshed.plan : 'free'
     const entitlements = {
       ads: plan === 'free',
       aiUsage: plan === 'free' ? 'basic' : plan === 'premium' ? 'higher' : 'highest',
