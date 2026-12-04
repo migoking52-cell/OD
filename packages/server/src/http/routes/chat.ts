@@ -4,6 +4,7 @@ import type { AppContext } from '../../bootstrap.js'
 import { getWorkspaceServices, resolveRequestWorkspaceId } from '../workspace.js'
 import { requireScope } from '../middleware/auth.js'
 import type { ConfidenceResult, SearchResult } from 'opendocuments-core'
+import { consumeCustomerAiRequest } from '../customer-entitlements.js'
 
 function persistQueryLog(
   ctx: AppContext,
@@ -52,6 +53,22 @@ function getConversationHistory(
     .join('\n')
 }
 
+function customerQuotaError(c: Parameters<Parameters<typeof requireScope>[0]>[0], ctx: AppContext) {
+  const auth = c.get('auth')
+  if (!auth || !('record' in auth) || !auth.record) return null
+  const quota = consumeCustomerAiRequest(ctx, auth.record.userId)
+  if (!quota.isCustomer || quota.allowed) return null
+  return c.json({
+    code: 'AI_DAILY_LIMIT_REACHED',
+    error: 'You have reached your daily AI request limit.',
+    plan: quota.plan,
+    used: quota.used,
+    limit: quota.limit,
+    remaining: quota.remaining,
+    resetsAt: new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00.000Z').getTime() + 86400000,
+  }, 429)
+}
+
 export function chatRoutes(ctx: AppContext) {
   const app = new Hono()
 
@@ -94,6 +111,8 @@ export function chatRoutes(ctx: AppContext) {
     const workspaceId = resolveRequestWorkspaceId(c, ctx, body.workspaceId)
     const notReady = readinessError(workspaceId)
     if (notReady) return c.json(notReady.body, notReady.status)
+    const quotaError = customerQuotaError(c, ctx)
+    if (quotaError) return quotaError
     const { conversationManager, ragEngine } = getWorkspaceServices(c, ctx, body.workspaceId)
 
     let conversationHistory: string | undefined
@@ -149,6 +168,8 @@ export function chatRoutes(ctx: AppContext) {
     const workspaceId = resolveRequestWorkspaceId(c, ctx, body.workspaceId)
     const notReady = readinessError(workspaceId)
     if (notReady) return c.json(notReady.body, notReady.status)
+    const quotaError = customerQuotaError(c, ctx)
+    if (quotaError) return quotaError
     const { conversationManager, ragEngine } = getWorkspaceServices(c, ctx, body.workspaceId)
 
     let streamConversationHistory: string | undefined
