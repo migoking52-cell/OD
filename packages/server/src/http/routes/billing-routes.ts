@@ -72,7 +72,8 @@ export function billingRoutes(ctx: AppContext) {
   // The secret hash is configured in the provider dashboard and never sent to clients.
   app.post('/webhooks/flutterwave', async (c) => {
     const secret = process.env.FLUTTERWAVE_WEBHOOK_SECRET
-    if (!secret) return c.json({ error: 'Webhook is not configured.' }, 503)
+    const apiSecret = process.env.FLUTTERWAVE_SECRET_KEY
+    if (!secret || !apiSecret) return c.json({ error: 'Webhook verification is not configured.' }, 503)
     const signature = c.req.header('verif-hash')
     if (!signature || !constantTimeTextEqual(signature, secret)) {
       return c.json({ error: 'Invalid webhook signature.' }, 401)
@@ -109,10 +110,29 @@ export function billingRoutes(ctx: AppContext) {
       return c.json({ received: true, ignored: true })
     }
 
-    const email = typeof data.customer?.email === 'string' ? data.customer.email.trim().toLowerCase() : ''
-    const plan = data.meta?.plan
+    // Verify transaction independently with Flutterwave; never grant access from
+    // webhook JSON alone, even when the dashboard signature is valid.
+    const verifyResponse = await fetch(`https://api.flutterwave.com/v3/transactions/${encodeURIComponent(eventId)}/verify`, {
+      headers: { Authorization: `Bearer ${apiSecret}`, Accept: 'application/json' },
+    }).catch(() => null)
+    if (!verifyResponse?.ok) {
+      ctx.db.run('DELETE FROM payment_webhook_events WHERE id = ?', [inserted])
+      return c.json({ error: 'Could not verify payment transaction.' }, 503)
+    }
+    const verifiedPayload = await verifyResponse.json().catch(() => null) as {
+      data?: { id?: unknown; status?: unknown; amount?: unknown; currency?: unknown;
+        customer?: { email?: unknown }; meta?: { plan?: unknown }; tx_ref?: unknown }
+    } | null
+    const verified = verifiedPayload?.data
+    if (!verified || String(verified.id) !== eventId || verified.status !== 'successful') {
+      ctx.db.run('UPDATE payment_webhook_events SET processed_at = ? WHERE id = ?', [new Date().toISOString(), inserted])
+      return c.json({ received: true, ignored: true })
+    }
+
+    const email = typeof verified.customer?.email === 'string' ? verified.customer.email.trim().toLowerCase() : ''
+    const plan = verified.meta?.plan
     const expectedAmount = plan === 'premium' ? 15 : plan === 'professional' ? 30 : 0
-    if (!email || !expectedAmount || Number(data.amount) !== expectedAmount || data.currency !== 'USD') {
+    if (!email || !expectedAmount || Number(verified.amount) !== expectedAmount || verified.currency !== 'USD') {
       ctx.db.run('UPDATE payment_webhook_events SET processed_at = ? WHERE id = ?', [new Date().toISOString(), inserted])
       return c.json({ received: true, ignored: true })
     }
