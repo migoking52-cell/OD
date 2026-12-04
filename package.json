@@ -1,7 +1,7 @@
 {
   "name": "opendocuments-monorepo",
   "private": true,
-  "description": "Self-hosted RAG platform for AI document search across GitHub, Notion, Google Drive, local files, and web sources",
+  "description": "Jigo — Your information, all in one place. Self-hosted AI search across connected documents and knowledge sources.",
   "keywords": [
     "opendocuments",
     "rag",
@@ -20,13 +20,13 @@
     "typescript",
     "open-source"
   ],
-  "homepage": "https://github.com/joungminsung/OpenDocuments",
+  "homepage": "https://github.com/migoking52-cell/OD",
   "repository": {
     "type": "git",
-    "url": "https://github.com/joungminsung/OpenDocuments.git"
+    "url": "https://github.com/migoking52-cell/OD.git"
   },
   "bugs": {
-    "url": "https://github.com/joungminsung/OpenDocuments/issues"
+    "url": "https://github.com/migoking52-cell/OD/issues"
   },
   "author": "OpenDocuments Contributors",
   "license": "MIT",
