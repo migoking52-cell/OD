@@ -19,11 +19,11 @@
 }
 
 .bg-blue-600 { background-color: var(--jigo-primary) !important; }
-.hover\\:bg-blue-700:hover { background-color: var(--jigo-primary-hover) !important; }
+.hover\:bg-blue-700:hover { background-color: var(--jigo-primary-hover) !important; }
 .text-blue-600 { color: var(--jigo-primary) !important; }
 .border-blue-100 { border-color: var(--jigo-primary-border) !important; }
 .bg-blue-50 { background-color: var(--jigo-primary-soft) !important; }
-.focus\\:border-blue-300:focus { border-color: #aaa3f5 !important; }
+.focus\:border-blue-300:focus { border-color: #aaa3f5 !important; }
 
 html, body, #root {
   min-height: 100%;
