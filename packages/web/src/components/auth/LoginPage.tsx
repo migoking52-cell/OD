@@ -158,7 +158,7 @@ export function LoginPage({ onLogin, onCustomerLogin, errorMessage }: Props) {
               <p className="mt-2 text-[13px] leading-6 text-slate-500">{description}</p>
             </div>
 
-            {(error || errorMessage) && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[13px] leading-5 text-red-700">{error || errorMessage}</div>}
+            {error && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[13px] leading-5 text-red-700">{error}</div>}
             {notice && <div role="status" className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-[13px] leading-5 text-emerald-800">{notice}</div>}
 
             {(screen === 'login' || screen === 'register' || screen === 'forgot') && (
@@ -191,7 +191,7 @@ export function LoginPage({ onLogin, onCustomerLogin, errorMessage }: Props) {
               <label className="mb-4 block"><span className="text-[12px] font-semibold text-slate-700">Workspace API key</span><input type="password" value={key} onChange={e => setKey(e.target.value)} placeholder="od_live_..." className="mt-2 h-12 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-4 text-[14px] outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100" /></label>
             )}
 
-            <button type="button" onClick={() => void submit()} disabled={busy || (screen !== 'verify' && screen !== 'forgot' && screen !== 'api-key' && (!email.trim() || !password)) || (screen === 'forgot' && !email.trim()) || (screen === 'api-key' && !key.trim())} className="mt-1 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#5146c8] px-4 text-[14px] font-semibold text-white shadow-lg shadow-violet-900/15 transition hover:bg-[#4438b5] disabled:cursor-not-allowed disabled:opacity-45">
+            <button type="button" onClick={() => void submit()} disabled={busy || ((screen === 'login' || screen === 'register') && (!email.trim() || !password)) || ((screen === 'reset') && !password) || (screen === 'forgot' && !email.trim()) || (screen === 'api-key' && !key.trim())} className="mt-1 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#5146c8] px-4 text-[14px] font-semibold text-white shadow-lg shadow-violet-900/15 transition hover:bg-[#4438b5] disabled:cursor-not-allowed disabled:opacity-45">
               {busy ? 'Please wait…' : screen === 'register' ? 'Create account' : screen === 'forgot' ? 'Send recovery email' : screen === 'reset' ? 'Save new password' : screen === 'verify' ? 'Verify email' : screen === 'api-key' ? 'Sign in with API key' : 'Sign in'}
               {!busy && <ArrowRight size={16} />}
             </button>
