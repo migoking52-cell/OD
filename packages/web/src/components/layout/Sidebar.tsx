@@ -49,8 +49,8 @@ function NavButton({ item, active, locale, onClick }: { item: { id: PageId; labe
 
 function LogoMark() {
   return (
-    <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-blue-100 bg-white text-blue-600 shadow-sm">
-      <ShieldCheck size={22} strokeWidth={2.2} />
+    <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-violet-100 bg-violet-50 text-violet-700 shadow-sm">
+      <span className="text-[19px] font-black leading-none">j</span>
     </div>
   )
 }
@@ -177,7 +177,7 @@ export function Sidebar() {
     <aside className="flex h-screen w-[72px] shrink-0 flex-col border-r border-slate-200 bg-white lg:w-[264px]">
       <div className="flex h-[72px] items-center justify-center gap-3 px-2 lg:justify-start lg:px-5">
         <LogoMark />
-        <h1 className="hidden text-[21px] font-semibold tracking-[-0.01em] text-slate-950 lg:block">OpenDocuments</h1>
+        <div className="hidden min-w-0 lg:block"><h1 className="text-[21px] font-bold tracking-[-0.04em] text-slate-950">jigo</h1><p className="text-[10px] text-slate-400">Your information, all in one place.</p></div>
       </div>
 
       <nav className="px-2 pt-3">
