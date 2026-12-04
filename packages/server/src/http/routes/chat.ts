@@ -1,4 +1,4 @@
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import { streamSSE } from 'hono/streaming'
 import type { AppContext } from '../../bootstrap.js'
 import { getWorkspaceServices, resolveRequestWorkspaceId } from '../workspace.js'
@@ -53,7 +53,7 @@ function getConversationHistory(
     .join('\n')
 }
 
-function customerQuotaError(c: Parameters<Parameters<typeof requireScope>[0]>[0], ctx: AppContext) {
+function customerQuotaError(c: Context, ctx: AppContext) {
   const auth = c.get('auth')
   if (!auth || !('record' in auth) || !auth.record) return null
   const quota = consumeCustomerAiRequest(ctx, auth.record.userId)
@@ -111,8 +111,6 @@ export function chatRoutes(ctx: AppContext) {
     const workspaceId = resolveRequestWorkspaceId(c, ctx, body.workspaceId)
     const notReady = readinessError(workspaceId)
     if (notReady) return c.json(notReady.body, notReady.status)
-    const quotaError = customerQuotaError(c, ctx)
-    if (quotaError) return quotaError
     const { conversationManager, ragEngine } = getWorkspaceServices(c, ctx, body.workspaceId)
 
     let conversationHistory: string | undefined
@@ -125,6 +123,8 @@ export function chatRoutes(ctx: AppContext) {
       conversationHistory = getConversationHistory(conversationManager, body.conversationId)
     }
 
+    const quotaError = customerQuotaError(c, ctx)
+    if (quotaError) return quotaError
     const startTime = Date.now()
     const result = await ragEngine.query({ query: body.query.trim(), profile: body.profile, conversationHistory })
     const responseTimeMs = Date.now() - startTime
@@ -182,6 +182,8 @@ export function chatRoutes(ctx: AppContext) {
       streamConversationHistory = getConversationHistory(conversationManager, body.conversationId)
     }
 
+    const quotaError = customerQuotaError(c, ctx)
+    if (quotaError) return quotaError
     return streamSSE(c, async (stream) => {
       const startTime = Date.now()
       let fullAnswer = ''
