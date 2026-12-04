@@ -105,6 +105,18 @@ export function App() {
     }
   }, [locale, widgetMode, widgetParentOrigin])
 
+  const handleCustomerLogin = async () => {
+    setAuthState('checking')
+    setAuthError(null)
+    try {
+      await getHealth()
+      setAuthState('authenticated')
+    } catch (error) {
+      setAuthState('unauthenticated')
+      setAuthError(error instanceof Error ? error.message : tr(locale, 'login.authFailed'))
+    }
+  }
+
   const handleLogin = async (apiKey: string) => {
     setAuthState('checking')
     setAuthError(null)
@@ -130,7 +142,7 @@ export function App() {
   }
 
   if (authState === 'unauthenticated') {
-    return <LoginPage onLogin={handleLogin} errorMessage={authError || undefined} />
+    return <LoginPage onLogin={handleLogin} onCustomerLogin={handleCustomerLogin} errorMessage={authError || undefined} />
   }
 
   if (authState === 'unavailable') {
