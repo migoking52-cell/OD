@@ -92,11 +92,20 @@ export function customerFeatureRoutes(ctx: AppContext) {
     if (count >= limit) return c.json({ error: 'Your saved-knowledge limit has been reached.', plan, used: count, limit }, 429)
     const id = randomBytes(16).toString('hex')
     const now = new Date().toISOString()
-    ctx.db.run(
-      'INSERT INTO customer_saved_knowledge (id, account_id, title, content, source_document_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [id, customer.account.id, title, content, typeof body.sourceDocumentId === 'string' ? body.sourceDocumentId : null, now, now],
-    )
-    return c.json({ id, title, content, createdAt: now, updatedAt: now, used: count + 1, limit }, 201)
+    const inserted = ctx.db.transaction(() => {
+      const current = ctx.db.get<{ count: number }>(
+        'SELECT COUNT(*) as count FROM customer_saved_knowledge WHERE account_id = ?',
+        [customer.account.id],
+      )?.count ?? 0
+      if (current >= limit) return false
+      ctx.db.run(
+        'INSERT INTO customer_saved_knowledge (id, account_id, title, content, source_document_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [id, customer.account.id, title, content, typeof body.sourceDocumentId === 'string' ? body.sourceDocumentId : null, now, now],
+      )
+      return current + 1
+    })
+    if (inserted === false) return c.json({ error: 'Your saved-knowledge limit has been reached.', plan, used: limit, limit }, 429)
+    return c.json({ id, title, content, createdAt: now, updatedAt: now, used: inserted, limit }, 201)
   })
 
   app.delete('/api/v1/account/saved-knowledge/:id', (c) => {
@@ -179,8 +188,8 @@ export function customerFeatureRoutes(ctx: AppContext) {
     const token = typeof body.token === 'string' ? body.token : ''
     if (token.length < 20 || token.length > 256) return c.json({ error: 'Invalid invitation token.' }, 400)
     const now = new Date().toISOString()
-    const invitation = ctx.db.get<{ id: string; workspace_id: string; invitee_email: string }>(
-      'SELECT id, workspace_id, invitee_email FROM customer_team_invitations WHERE token_hash = ? AND accepted_at IS NULL AND expires_at > ?',
+    const invitation = ctx.db.get<{ id: string; workspace_id: string; invitee_email: string; inviter_account_id: string }>(
+      'SELECT id, workspace_id, invitee_email, inviter_account_id FROM customer_team_invitations WHERE token_hash = ? AND accepted_at IS NULL AND expires_at > ?',
       [createHash('sha256').update(token).digest('hex'), now],
     )
     if (!invitation) return c.json({ error: 'This invitation is invalid, expired or already used.' }, 404)
@@ -188,18 +197,42 @@ export function customerFeatureRoutes(ctx: AppContext) {
       return c.json({ error: 'Sign in with the email address that received this invitation.' }, 403)
     }
     const result = ctx.db.transaction(() => {
+      // A stale invitation must not grant access after the inviter loses
+      // Professional access or leaves the workspace.
+      if (getCustomerPlan(ctx, invitation.inviter_account_id) !== 'professional') return 'plan'
+      const inviterMembership = ctx.db.get<{ user_id: string }>(
+        'SELECT user_id FROM workspace_members WHERE workspace_id = ? AND user_id = ?',
+        [invitation.workspace_id, invitation.inviter_account_id],
+      )
+      if (!inviterMembership) return 'membership'
+      const alreadyMember = ctx.db.get<{ user_id: string }>(
+        'SELECT user_id FROM workspace_members WHERE workspace_id = ? AND user_id = ?',
+        [invitation.workspace_id, customer.account.id],
+      )
+      if (alreadyMember) return 'member'
+      const seatLimitRaw = Number.parseInt(process.env.JIGO_PROFESSIONAL_TEAM_SEAT_LIMIT || '5', 10)
+      const seatLimit = Number.isSafeInteger(seatLimitRaw) && seatLimitRaw > 1 ? seatLimitRaw : 5
+      const memberCount = ctx.db.get<{ count: number }>(
+        'SELECT COUNT(*) as count FROM workspace_members WHERE workspace_id = ?',
+        [invitation.workspace_id],
+      )?.count ?? 0
+      if (memberCount >= seatLimit) return 'seats'
       const consumed = ctx.db.run(
         'UPDATE customer_team_invitations SET accepted_at = ? WHERE id = ? AND accepted_at IS NULL AND expires_at > ?',
         [now, invitation.id, now],
       )
-      if (consumed.changes !== 1) return false
+      if (consumed.changes !== 1) return 'used'
       ctx.db.run(
-        'INSERT OR IGNORE INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)',
+        'INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)',
         [invitation.workspace_id, customer.account.id, 'member', now],
       )
-      return true
+      return 'joined'
     })
-    if (!result) return c.json({ error: 'This invitation has already been used.' }, 409)
+    if (result === 'plan') return c.json({ error: 'The inviter no longer has Professional team access.' }, 403)
+    if (result === 'membership') return c.json({ error: 'The inviter is no longer a member of this workspace.' }, 403)
+    if (result === 'member') return c.json({ error: 'You are already a member of this workspace.' }, 409)
+    if (result === 'seats') return c.json({ error: 'This team has reached its seat limit.' }, 429)
+    if (result !== 'joined') return c.json({ error: 'This invitation has already been used.' }, 409)
     return c.json({ joined: true })
   })
 
