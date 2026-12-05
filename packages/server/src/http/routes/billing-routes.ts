@@ -35,6 +35,11 @@ export function billingRoutes(ctx: AppContext) {
     const raw = sessionKey(c.req.header('Cookie'))
     const auth = raw ? ctx.apiKeyManager.validate(raw) : null
     if (!auth) return c.json({ error: 'Authentication required' }, 401)
+    const customer = ctx.db.get<{ id: string }>(
+      "SELECT id FROM customer_accounts WHERE id = ? AND status = 'active'",
+      [auth.record.userId],
+    )
+    if (!customer) return c.json({ error: 'A signed-in Jigo customer account is required.' }, 401)
     const row = ctx.db.get<{
       plan: string; status: string; current_period_start: string | null;
       current_period_end: string | null; cancel_at_period_end: number;
