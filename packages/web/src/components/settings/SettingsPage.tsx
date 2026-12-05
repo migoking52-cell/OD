@@ -15,6 +15,7 @@ interface SubscriptionInfo {
   aiUsage: { used: number; limit: number; remaining: number; resetsAt: string }
   entitlements: {
     ads: boolean
+    adsEnabled?: boolean
     aiUsage: string
     informationSources: string
     advancedSearchAndOrganization: boolean
@@ -217,11 +218,21 @@ export function SettingsPage() {
                   <span className="rounded-full bg-white px-3 py-1 text-[11px] font-semibold capitalize text-slate-700">{subscription.status.replaceAll('_', ' ')}</span>
                 </div>
                 <div className="mt-3 grid gap-2 text-[12px] text-slate-600 sm:grid-cols-2">
-                  <p>Advertisements: <strong>{subscription.entitlements.ads ? 'On' : 'Off'}</strong></p>
+                  <p>Ad eligibility: <strong>{subscription.entitlements.ads ? 'Free plan' : 'Ad-free plan'}</strong></p>
+                  <p>Ad delivery: <strong>{subscription.entitlements.adsEnabled ? 'Enabled' : 'Not configured'}</strong></p>
                   <p>AI requests today: <strong>{subscription.aiUsage.used} / {subscription.aiUsage.limit}</strong></p>
                   <p>Remaining today: <strong>{subscription.aiUsage.remaining}</strong></p>
                   <p>Information sources: <strong className="capitalize">{subscription.entitlements.informationSources}</strong></p>
                   <p>Saved knowledge: <strong>{subscription.entitlements.savedKnowledge ? 'Included' : 'Not included'}</strong></p>
+                </div>
+                <div className="mt-4">
+                  <div className="mb-1 flex items-center justify-between text-[11px] font-medium text-slate-500">
+                    <span>Daily AI usage</span>
+                    <span>{Math.min(100, Math.round(subscription.aiUsage.used / Math.max(1, subscription.aiUsage.limit) * 100))}%</span>
+                  </div>
+                  <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+                    <div className="h-full rounded-full bg-violet-600" style={{ width: `${Math.min(100, subscription.aiUsage.used / Math.max(1, subscription.aiUsage.limit) * 100)}%` }} />
+                  </div>
                 </div>
                 <p className="mt-3 text-[11px] text-slate-500">Daily AI allowance resets {new Date(subscription.aiUsage.resetsAt).toLocaleString()}</p>
                 {subscription.currentPeriodEnd && <p className="mt-1 text-[11px] text-slate-500">Current billing period ends {new Date(subscription.currentPeriodEnd).toLocaleDateString()}</p>}
