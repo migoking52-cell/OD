@@ -2,9 +2,10 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'jigo/**']
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 env:
   OPENDOCUMENTS_PROBE_RETRIES: "1"
