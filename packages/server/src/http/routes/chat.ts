@@ -168,8 +168,6 @@ export function chatRoutes(ctx: AppContext) {
     const workspaceId = resolveRequestWorkspaceId(c, ctx, body.workspaceId)
     const notReady = readinessError(workspaceId)
     if (notReady) return c.json(notReady.body, notReady.status)
-    const quotaError = customerQuotaError(c, ctx)
-    if (quotaError) return quotaError
     const { conversationManager, ragEngine } = getWorkspaceServices(c, ctx, body.workspaceId)
 
     let streamConversationHistory: string | undefined
