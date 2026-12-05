@@ -330,3 +330,19 @@ export async function inviteJigoTeamMember(email: string): Promise<{ invitationS
 export async function acceptJigoTeamInvitation(token: string): Promise<{ joined: boolean }> {
   return request('/account/team/invitations/accept', { method: 'POST', body: JSON.stringify({ token }) })
 }
+
+
+export interface JigoWorkspace {
+  id: string
+  name: string
+  role: string
+  created_at: string
+}
+
+export async function listJigoWorkspaces(): Promise<{ workspaces: JigoWorkspace[]; activeWorkspaceId: string }> {
+  return request('/account/workspaces')
+}
+
+export async function switchJigoWorkspace(workspaceId: string): Promise<{ switched: boolean; workspaceId: string }> {
+  return request('/account/team/switch-workspace', { method: 'POST', body: JSON.stringify({ workspaceId }) })
+}
