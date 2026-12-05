@@ -172,7 +172,7 @@ export function billingRoutes(ctx: AppContext) {
     }
     const verifiedPayload = await verifyResponse.json().catch(() => null) as {
       data?: { id?: unknown; status?: unknown; amount?: unknown; currency?: unknown;
-        customer?: { email?: unknown }; meta?: { plan?: unknown }; tx_ref?: unknown }
+        customer?: { email?: unknown }; meta?: { plan?: unknown }; subscription_id?: unknown; tx_ref?: unknown }
     } | null
     const verified = verifiedPayload?.data
     if (!verified || String(verified.id) !== eventId || verified.status !== 'successful') {
