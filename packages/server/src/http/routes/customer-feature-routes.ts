@@ -34,7 +34,7 @@ export function customerFeatureRoutes(ctx: AppContext) {
   const app = new Hono()
 
   app.use('/api/v1/account/*', async (c, next) => {
-    if (c.req.method === 'GET' || c.req.method === 'DELETE') return next()
+    if (c.req.method === 'GET' || c.req.method === 'HEAD' || c.req.method === 'OPTIONS') return next()
     const expected = process.env.JIGO_APP_URL
     const origin = c.req.header('Origin')
     let expectedOrigin = ''
