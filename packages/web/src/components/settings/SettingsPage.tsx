@@ -12,6 +12,7 @@ interface SubscriptionInfo {
   currentPeriodStart: string | null
   currentPeriodEnd: string | null
   cancelAtPeriodEnd: boolean
+  aiUsage: { used: number; limit: number; remaining: number; resetsAt: string }
   entitlements: {
     ads: boolean
     aiUsage: string
@@ -57,7 +58,9 @@ export function SettingsPage() {
   const t = (key: string, values?: Record<string, string | number>) => tr(locale, key, values)
   const [health, setHealth] = useState<{ status: string; version: string } | null>(null)
   const [workbench, setWorkbench] = useState<WorkbenchResponse | null>(null)
-  const [models, setModels] = useState<BenchmarkModel[]>([])\n  const [subscription, setSubscription] = useState<SubscriptionInfo | null>(null)\n  const [subscriptionError, setSubscriptionError] = useState<string | null>(null)
+  const [models, setModels] = useState<BenchmarkModel[]>([])
+  const [subscription, setSubscription] = useState<SubscriptionInfo | null>(null)
+  const [subscriptionError, setSubscriptionError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -215,7 +218,8 @@ export function SettingsPage() {
                 </div>
                 <div className="mt-3 grid gap-2 text-[12px] text-slate-600 sm:grid-cols-2">
                   <p>Advertisements: <strong>{subscription.entitlements.ads ? 'On' : 'Off'}</strong></p>
-                  <p>AI usage: <strong className="capitalize">{subscription.entitlements.aiUsage}</strong></p>
+                  <p>AI requests today: <strong>{subscription.aiUsage.used} / {subscription.aiUsage.limit}</strong></p>
+                  <p>Remaining today: <strong>{subscription.aiUsage.remaining}</strong></p>
                   <p>Information sources: <strong className="capitalize">{subscription.entitlements.informationSources}</strong></p>
                   <p>Saved knowledge: <strong>{subscription.entitlements.savedKnowledge ? 'Included' : 'Not included'}</strong></p>
                 </div>
