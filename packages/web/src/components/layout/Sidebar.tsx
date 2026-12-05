@@ -10,6 +10,7 @@ import {
   Folder,
   Link2,
   Bookmark,
+  Users,
   MessageSquare,
   Plus,
   Search,
@@ -19,13 +20,14 @@ import {
 } from 'lucide-react'
 import { translate as tr, type Locale } from '../../lib/i18n'
 
-type PageId = 'chat' | 'documents' | 'collections' | 'knowledge' | 'connectors' | 'health' | 'settings'
+type PageId = 'chat' | 'documents' | 'collections' | 'knowledge' | 'team' | 'connectors' | 'health' | 'settings'
 
 const NAV_ITEMS: { id: PageId; labelKey: string; icon: ReactNode }[] = [
   { id: 'chat', labelKey: 'nav.ask', icon: <Search size={19} strokeWidth={2} /> },
   { id: 'documents', labelKey: 'nav.documents', icon: <FileText size={19} strokeWidth={1.9} /> },
   { id: 'collections', labelKey: 'nav.collections', icon: <Folder size={19} strokeWidth={1.9} /> },
   { id: 'knowledge', labelKey: 'Saved knowledge', icon: <Bookmark size={19} strokeWidth={1.9} /> },
+  { id: 'team', labelKey: 'Team', icon: <Users size={19} strokeWidth={1.9} /> },
   { id: 'connectors', labelKey: 'nav.connections', icon: <Link2 size={19} strokeWidth={1.9} /> },
   { id: 'health', labelKey: 'nav.activity', icon: <Clock3 size={19} strokeWidth={1.9} /> },
 ]
