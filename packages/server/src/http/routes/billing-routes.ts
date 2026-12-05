@@ -54,6 +54,26 @@ export function billingRoutes(ctx: AppContext) {
     ) || row
     const active = refreshed && ['active', 'trialing'].includes(refreshed.status)
     const plan = active ? refreshed.plan : 'free'
+    const usageDate = new Date().toISOString().slice(0, 10)
+    const usage = ctx.db.get<{ request_count: number }>(
+      'SELECT request_count FROM customer_ai_usage WHERE account_id = ? AND usage_date = ?',
+      [auth.record.userId, usageDate],
+    )
+    const configuredLimit = (name: string, fallback: number) => {
+      const value = Number.parseInt(process.env[name] || '', 10)
+      return Number.isSafeInteger(value) && value > 0 ? value : fallback
+    }
+    const aiLimit = plan === 'free'
+      ? configuredLimit('JIGO_FREE_AI_DAILY_LIMIT', 20)
+      : plan === 'premium'
+        ? configuredLimit('JIGO_PREMIUM_AI_DAILY_LIMIT', 200)
+        : configuredLimit('JIGO_PROFESSIONAL_AI_DAILY_LIMIT', 1000)
+    const aiUsed = usage?.request_count ?? 0
+    const resetsAt = new Date(Date.UTC(
+      new Date().getUTCFullYear(),
+      new Date().getUTCMonth(),
+      new Date().getUTCDate() + 1,
+    )).toISOString()
     const entitlements = {
       ads: plan === 'free',
       aiUsage: plan === 'free' ? 'basic' : plan === 'premium' ? 'higher' : 'highest',
@@ -69,6 +89,7 @@ export function billingRoutes(ctx: AppContext) {
       currentPeriodStart: refreshed?.current_period_start ?? null,
       currentPeriodEnd: refreshed?.current_period_end ?? null,
       cancelAtPeriodEnd: Boolean(refreshed?.cancel_at_period_end),
+      aiUsage: { used: aiUsed, limit: aiLimit, remaining: Math.max(0, aiLimit - aiUsed), resetsAt },
       entitlements,
     })
   })
