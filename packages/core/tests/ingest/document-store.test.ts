@@ -54,6 +54,38 @@ describe('DocumentStore', () => {
     expect(updated?.status).toBe('indexed')
   })
 
+  it('returns original document chunks in position order without FTS augmentation', async () => {
+    const doc = store.createDocument({
+      title: 'analysis.md', sourceType: 'local', sourcePath: '/docs/analysis.md', fileType: '.md',
+    })
+    await store.storeChunks(doc.id, [
+      { content: 'Original first paragraph', ftsAugment: 'synthetic search terms', embedding: [1, 0, 0], chunkType: 'semantic', position: 0, tokenCount: 3, headingHierarchy: [] },
+      { content: 'Original second paragraph', embedding: [0, 1, 0], chunkType: 'semantic', position: 1, tokenCount: 3, headingHierarchy: [] },
+    ])
+
+    await expect(store.getDocumentChunks(doc.id)).resolves.toEqual([
+      'Original first paragraph',
+      'Original second paragraph',
+    ])
+  })
+
+  it('does not return chunks for pending, missing or deleted documents', async () => {
+    const pending = store.createDocument({
+      title: 'pending.md', sourceType: 'local', sourcePath: '/docs/pending.md', fileType: '.md',
+    })
+    await expect(store.getDocumentChunks(pending.id)).resolves.toEqual([])
+    await expect(store.getDocumentChunks('missing-document')).resolves.toEqual([])
+
+    const indexed = store.createDocument({
+      title: 'deleted.md', sourceType: 'local', sourcePath: '/docs/deleted.md', fileType: '.md',
+    })
+    await store.storeChunks(indexed.id, [
+      { content: 'Private text', embedding: [1, 0, 0], chunkType: 'semantic', position: 0, tokenCount: 2, headingHierarchy: [] },
+    ])
+    await store.softDeleteDocument(indexed.id)
+    await expect(store.getDocumentChunks(indexed.id)).resolves.toEqual([])
+  })
+
   it('searches chunks by vector similarity', async () => {
     const doc = store.createDocument({
       title: 'test.md', sourceType: 'local', sourcePath: '/docs/test.md', fileType: '.md',
