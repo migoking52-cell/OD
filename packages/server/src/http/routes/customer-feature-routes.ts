@@ -114,7 +114,7 @@ export function customerFeatureRoutes(ctx: AppContext) {
     if (plan !== 'professional') return c.json({ error: 'Team collaboration requires Professional.' }, 403)
     const body = await c.req.json<{ email?: unknown }>().catch(() => ({}))
     const email = typeof body.email === 'string' ? body.email.trim() : ''
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 254) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
       return c.json({ error: 'Enter a valid email address.' }, 400)
     }
     if (email.toLowerCase() === customer.account.email.toLowerCase()) {
