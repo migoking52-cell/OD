@@ -282,7 +282,7 @@ export function SettingsPage() {
               </div>
               <div className="mt-4 flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-3 text-[12px] leading-5 text-slate-500">
                 <Users size={15} className="mt-0.5 shrink-0" />
-                <span>Daily AI request limits are currently enforced on both chat endpoints. Advertising controls, saved-knowledge limits, connected-source limits and Professional team features are not yet enforced.</span>
+                <span>Daily AI request limits are currently enforced on both chat endpoints. Saved-knowledge and connected-source limits are enforced by the server. Professional team invitations are checked against workspace membership and seat limits. Payment upgrades are unavailable while Jigo evaluates its payment-provider options.</span>
               </div>
             </section>
 
