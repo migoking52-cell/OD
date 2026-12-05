@@ -10,7 +10,7 @@ function readSessionCookie(cookie?: string): string | null {
   try { return decodeURIComponent(part.slice('opendocuments_session='.length)) } catch { return null }
 }
 
-function customerFromRequest(ctx: AppContext, cookie?: string) {
+function customerAccountFromRequest(ctx: AppContext, cookie?: string) {
   const raw = readSessionCookie(cookie)
   const auth = raw ? ctx.apiKeyManager.validate(raw) : null
   if (!auth) return null
@@ -19,7 +19,14 @@ function customerFromRequest(ctx: AppContext, cookie?: string) {
     [auth.record.userId],
   )
   if (!account) return null
-  const activeWorkspaceId = auth.record.workspaceId
+  return { account, authRecord: auth.record }
+}
+
+function customerFromRequest(ctx: AppContext, cookie?: string) {
+  const customer = customerAccountFromRequest(ctx, cookie)
+  if (!customer) return null
+  const { account, authRecord } = customer
+  const activeWorkspaceId = authRecord.workspaceId
   // Never silently fall back to another workspace when a session names a
   // workspace the account no longer belongs to.
   const membership = activeWorkspaceId
@@ -32,7 +39,7 @@ function customerFromRequest(ctx: AppContext, cookie?: string) {
         [account.id],
       )
   if (!membership) return null
-  return { account, workspaceId: membership.workspace_id, role: membership.role, authRecord: auth.record }
+  return { account, workspaceId: membership.workspace_id, role: membership.role, authRecord }
 }
 
 function planLimits(plan: 'free' | 'premium' | 'professional') {
@@ -182,7 +189,8 @@ export function customerFeatureRoutes(ctx: AppContext) {
   })
 
   app.post('/api/v1/account/team/invitations/accept', async (c) => {
-    const customer = customerFromRequest(ctx, c.req.header('Cookie'))
+    // Invitees are authenticated customer accounts before they become workspace members.
+    const customer = customerAccountFromRequest(ctx, c.req.header('Cookie'))
     if (!customer) return c.json({ error: 'Sign in before accepting a team invitation.' }, 401)
     const body = await c.req.json<{ token?: unknown }>().catch(() => ({}))
     const token = typeof body.token === 'string' ? body.token : ''
