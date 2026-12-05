@@ -223,7 +223,8 @@ export function SettingsPage() {
                   <p>Information sources: <strong className="capitalize">{subscription.entitlements.informationSources}</strong></p>
                   <p>Saved knowledge: <strong>{subscription.entitlements.savedKnowledge ? 'Included' : 'Not included'}</strong></p>
                 </div>
-                {subscription.currentPeriodEnd && <p className="mt-3 text-[11px] text-slate-500">Current period ends {new Date(subscription.currentPeriodEnd).toLocaleDateString()}</p>}
+                <p className="mt-3 text-[11px] text-slate-500">Daily AI allowance resets {new Date(subscription.aiUsage.resetsAt).toLocaleString()}</p>
+                {subscription.currentPeriodEnd && <p className="mt-1 text-[11px] text-slate-500">Current billing period ends {new Date(subscription.currentPeriodEnd).toLocaleDateString()}</p>}
               </div>}
               <div className="mt-5 grid gap-4 md:grid-cols-3">
                 <div className="rounded-xl border border-slate-200 p-4">
@@ -270,7 +271,7 @@ export function SettingsPage() {
               </div>
               <div className="mt-4 flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-3 text-[12px] leading-5 text-slate-500">
                 <Users size={15} className="mt-0.5 shrink-0" />
-                <span>Professional team seats, AI quotas, advertisement controls and saved-knowledge limits will be enforced by the server after the account and subscription services are implemented.</span>
+                <span>Daily AI request limits are currently enforced on both chat endpoints. Advertising controls, saved-knowledge limits, connected-source limits and Professional team features are not yet enforced.</span>
               </div>
             </section>
 
