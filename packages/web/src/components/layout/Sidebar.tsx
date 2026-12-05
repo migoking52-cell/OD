@@ -2,7 +2,7 @@ import { useAppStore } from '../../stores/appStore'
 import { useChatStore } from '../../stores/chatStore'
 import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import { deleteConversation, getConversationMessages, listConversations, listJigoWorkspaces, switchJigoWorkspace } from '../../lib/api'
+import { deleteConversation, getConversationMessages, listConversations } from '../../lib/api'
 import type { ChatMessage, Conversation, ConversationMessage, SearchResult } from '../../lib/types'
 import {
   Clock3,
@@ -116,36 +116,6 @@ export function Sidebar() {
   } = useChatStore()
   const [loadingConversationId, setLoadingConversationId] = useState<string | null>(null)
   const [deletingConversationId, setDeletingConversationId] = useState<string | null>(null)
-  const [customerWorkspaces, setCustomerWorkspaces] = useState<Array<{ id: string; name: string; role: string; created_at: string }>>([])
-  const [activeCustomerWorkspaceId, setActiveCustomerWorkspaceId] = useState('')
-  const [switchingWorkspace, setSwitchingWorkspace] = useState(false)
-  const [workspaceSwitchError, setWorkspaceSwitchError] = useState<string | null>(null)
-
-  useEffect(() => {
-    let cancelled = false
-    void listJigoWorkspaces().then((result) => {
-      if (cancelled) return
-      setCustomerWorkspaces(result.workspaces)
-      setActiveCustomerWorkspaceId(result.activeWorkspaceId)
-    }).catch(() => {
-      // Non-customer/API-key sessions do not expose Jigo customer workspaces.
-    })
-    return () => { cancelled = true }
-  }, [])
-
-  const handleWorkspaceSwitch = async (workspaceId: string) => {
-    if (!workspaceId || workspaceId === activeCustomerWorkspaceId || switchingWorkspace) return
-    setSwitchingWorkspace(true)
-    setWorkspaceSwitchError(null)
-    try {
-      await switchJigoWorkspace(workspaceId)
-      window.location.reload()
-    } catch (error) {
-      setWorkspaceSwitchError(error instanceof Error ? error.message : 'Could not switch workspace.')
-      setSwitchingWorkspace(false)
-    }
-  }
-
   const sortedConversations = useMemo(() => {
     return [...conversations].sort((a, b) => {
       if (conversationSort === 'title') {
@@ -212,25 +182,6 @@ export function Sidebar() {
         <LogoMark />
         <div className="hidden min-w-0 lg:block"><h1 className="text-[21px] font-bold tracking-[-0.04em] text-slate-950">jigo</h1><p className="text-[10px] text-slate-400">Your information, all in one place.</p></div>
       </div>
-
-      {customerWorkspaces.length > 1 && (
-        <div className="hidden px-4 pb-2 lg:block">
-          <label htmlFor="jigo-workspace-switcher" className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-slate-400">Workspace</label>
-          <select
-            id="jigo-workspace-switcher"
-            value={activeCustomerWorkspaceId}
-            disabled={switchingWorkspace}
-            onChange={(event) => void handleWorkspaceSwitch(event.target.value)}
-            className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-[12px] font-medium text-slate-700 outline-none focus:border-violet-300 disabled:opacity-60"
-          >
-            {customerWorkspaces.map((workspace) => (
-              <option key={workspace.id} value={workspace.id}>{workspace.name} · {workspace.role}</option>
-            ))}
-          </select>
-          {switchingWorkspace && <p className="mt-1 text-[10px] text-slate-400">Switching workspace…</p>}
-          {workspaceSwitchError && <p role="alert" className="mt-1 text-[10px] text-red-600">{workspaceSwitchError}</p>}
-        </div>
-      )}
 
       <nav className="px-2 pt-3">
         <button
