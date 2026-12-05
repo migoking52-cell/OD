@@ -138,6 +138,7 @@ describe('Jigo customer workspace switching', () => {
     )
     const inviteeSession = ctx.apiKeyManager.create({
       name: 'jigo-invitee-session',
+      workspaceId: firstWorkspaceId,
       userId: inviteeId,
       role: 'member',
       expiresAt: new Date(Date.now() + 60_000).toISOString(),
@@ -164,6 +165,11 @@ describe('Jigo customer workspace switching', () => {
       'SELECT user_id FROM workspace_members WHERE workspace_id = ? AND user_id = ?',
       [firstWorkspaceId, inviteeId],
     )).toBeTruthy()
+    const cookie = response.headers.get('set-cookie')
+    expect(cookie).toContain('HttpOnly')
+    const rotatedKey = decodeURIComponent(cookie!.match(/opendocuments_session=([^;]+)/)![1])
+    expect(ctx.apiKeyManager.validate(inviteeSession)).toBeNull()
+    expect(ctx.apiKeyManager.validate(rotatedKey)?.record.workspaceId).toBe(firstWorkspaceId)
   })
 
   it('rejects a session whose active workspace membership has been revoked without falling back', async () => {
