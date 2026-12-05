@@ -15,6 +15,7 @@ import { pluginRoutes } from './routes/plugins.js'
 import { authRoutes } from './routes/auth-routes.js'
 import { customerAuthRoutes } from './routes/customer-auth-routes.js'
 import { billingRoutes } from './routes/billing-routes.js'
+import { customerFeatureRoutes } from './routes/customer-feature-routes.js'
 import { workbenchRoutes } from './routes/workbench.js'
 import { getSharedConversationHandler } from './routes/conversations.js'
 import { authMiddleware } from './middleware/auth.js'
@@ -76,6 +77,7 @@ export function createApp(ctx: AppContext, opts?: AppOptions) {
   app.route('/', authRoutes(ctx))
   app.route('/', customerAuthRoutes(ctx))
   app.route('/', billingRoutes(ctx))
+  app.route('/', customerFeatureRoutes(ctx))
   const sharedConversationHandler = getSharedConversationHandler(ctx)
   app.get('/shared/:token', sharedConversationHandler)
   app.get('/api/v1/shared/:token', sharedConversationHandler)
