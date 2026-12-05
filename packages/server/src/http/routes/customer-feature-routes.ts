@@ -241,6 +241,20 @@ export function customerFeatureRoutes(ctx: AppContext) {
     if (result === 'member') return c.json({ error: 'You are already a member of this workspace.' }, 409)
     if (result === 'seats') return c.json({ error: 'This team has reached its seat limit.' }, 429)
     if (result !== 'joined') return c.json({ error: 'This invitation has already been used.' }, 409)
+
+    // Move the new member's browser session directly into the workspace they
+    // just joined, and revoke the pre-invitation session.
+    const { rawKey } = ctx.apiKeyManager.create({
+      name: 'jigo-browser-session',
+      workspaceId: invitation.workspace_id,
+      userId: customer.account.id,
+      role: 'member',
+      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+    })
+    ctx.apiKeyManager.revoke(customer.authRecord.id)
+    const secure = isSecureRequest(c, ctx.config.security.transport.proxy) ? '; Secure' : ''
+    c.header('Set-Cookie', `opendocuments_session=${encodeURIComponent(rawKey)}; HttpOnly; Path=/; Max-Age=604800; SameSite=Strict${secure}`)
+    c.header('Cache-Control', 'no-store')
     return c.json({ joined: true })
   })
 
