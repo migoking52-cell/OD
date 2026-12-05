@@ -108,7 +108,7 @@ export function customerAuthRoutes(ctx: AppContext) {
     const body = await c.req.json<{ email?: unknown; password?: unknown }>().catch(() => ({}))
     const email = typeof body.email === 'string' ? body.email.trim() : ''
     const password = typeof body.password === 'string' ? body.password : ''
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+    if (email.length > 254 || !/^[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?(?:\.[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?)+$/i.test(email)) {
       return c.json({ error: 'Enter a valid email address.' }, 400)
     }
     if (password.length < PASSWORD_MIN_LENGTH || password.length > 128) {
