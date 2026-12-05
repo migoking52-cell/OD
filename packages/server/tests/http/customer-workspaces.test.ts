@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { createHash } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -121,4 +122,65 @@ describe('Jigo customer workspace switching', () => {
     expect(response.status).toBe(403)
     expect(ctx.apiKeyManager.validate(sessionKey)).not.toBeNull()
   })
+  it('allows a signed-in non-member to accept an invitation sent to their verified email', async () => {
+    const now = new Date().toISOString()
+    const inviterId = accountId
+    ctx.db.run(
+      'INSERT INTO customer_subscriptions (id, account_id, plan, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+      [crypto.randomUUID(), inviterId, 'professional', 'active', now, now],
+    )
+
+    const inviteeId = crypto.randomUUID()
+    const inviteeEmail = 'invitee@example.test'
+    ctx.db.run(
+      "INSERT INTO customer_accounts (id, email, email_normalized, password_hash, status, email_verified_at, created_at, updated_at) VALUES (?, ?, ?, ?, 'active', ?, ?, ?)",
+      [inviteeId, inviteeEmail, inviteeEmail, 'test-hash', now, now, now],
+    )
+    const inviteeSession = ctx.apiKeyManager.create({
+      name: 'jigo-invitee-session',
+      userId: inviteeId,
+      role: 'member',
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    }).rawKey
+    const token = 'test-invitation-token-with-sufficient-length'
+    ctx.db.run(
+      'INSERT INTO customer_team_invitations (id, workspace_id, inviter_account_id, invitee_email, token_hash, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
+      [crypto.randomUUID(), firstWorkspaceId, inviterId, inviteeEmail, createHash('sha256').update(token).digest('hex'), new Date(Date.now() + 60_000).toISOString()],
+    )
+
+    const response = await app.request('/api/v1/account/team/invitations/accept', {
+      method: 'POST',
+      headers: {
+        Cookie: `opendocuments_session=${encodeURIComponent(inviteeSession)}`,
+        Origin: 'https://jigo.example.test',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ token }),
+    })
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ joined: true })
+    expect(ctx.db.get(
+      'SELECT user_id FROM workspace_members WHERE workspace_id = ? AND user_id = ?',
+      [firstWorkspaceId, inviteeId],
+    )).toBeTruthy()
+  })
+
+  it('rejects a session whose active workspace membership has been revoked without falling back', async () => {
+    const unrelated = ctx.workspaceManager.create('unrelated', 'team')
+    const staleSession = ctx.apiKeyManager.create({
+      name: 'stale-workspace-session',
+      workspaceId: unrelated.id,
+      userId: accountId,
+      role: 'admin',
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    }).rawKey
+
+    const response = await app.request('/api/v1/account/workspaces', {
+      headers: { Cookie: `opendocuments_session=${encodeURIComponent(staleSession)}` },
+    })
+
+    expect(response.status).toBe(401)
+  })
+
 })
