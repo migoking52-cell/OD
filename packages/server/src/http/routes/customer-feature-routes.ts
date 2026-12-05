@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import { isSecureRequest } from '../request-security.js'
 import { randomBytes, createHash } from 'node:crypto'
 import type { AppContext } from '../../bootstrap.js'
 import { getCustomerPlan } from '../customer-entitlement-plans.js'
@@ -18,12 +19,18 @@ function customerFromRequest(ctx: AppContext, cookie?: string) {
     [auth.record.userId],
   )
   if (!account) return null
-  const membership = ctx.db.get<{ workspace_id: string; role: string }>(
-    'SELECT workspace_id, role FROM workspace_members WHERE user_id = ? ORDER BY created_at LIMIT 1',
-    [account.id],
-  )
+  const activeWorkspaceId = auth.record.workspaceId
+  const membership = (activeWorkspaceId
+    ? ctx.db.get<{ workspace_id: string; role: string }>(
+        'SELECT workspace_id, role FROM workspace_members WHERE user_id = ? AND workspace_id = ?',
+        [account.id, activeWorkspaceId],
+      )
+    : undefined) || ctx.db.get<{ workspace_id: string; role: string }>(
+      'SELECT workspace_id, role FROM workspace_members WHERE user_id = ? ORDER BY created_at LIMIT 1',
+      [account.id],
+    )
   if (!membership) return null
-  return { account, workspaceId: membership.workspace_id, role: membership.role }
+  return { account, workspaceId: membership.workspace_id, role: membership.role, authRecord: auth.record }
 }
 
 function planLimits(plan: 'free' | 'premium' | 'professional') {
@@ -192,6 +199,40 @@ export function customerFeatureRoutes(ctx: AppContext) {
     })
     if (!result) return c.json({ error: 'This invitation has already been used.' }, 409)
     return c.json({ joined: true })
+  })
+
+  app.get('/api/v1/account/workspaces', (c) => {
+    const customer = customerFromRequest(ctx, c.req.header('Cookie'))
+    if (!customer) return c.json({ error: 'Authentication required' }, 401)
+    const workspaces = ctx.db.all<{ id: string; name: string; role: string; created_at: string }>(
+      'SELECT w.id, w.name, wm.role, wm.created_at FROM workspace_members wm JOIN workspaces w ON w.id = wm.workspace_id WHERE wm.user_id = ? ORDER BY wm.created_at',
+      [customer.account.id],
+    )
+    return c.json({ workspaces, activeWorkspaceId: customer.workspaceId })
+  })
+
+  app.post('/api/v1/account/team/switch-workspace', async (c) => {
+    const customer = customerFromRequest(ctx, c.req.header('Cookie'))
+    if (!customer) return c.json({ error: 'Authentication required' }, 401)
+    const body = await c.req.json<{ workspaceId?: unknown }>().catch(() => ({}))
+    const workspaceId = typeof body.workspaceId === 'string' ? body.workspaceId : ''
+    const membership = ctx.db.get<{ role: string }>(
+      'SELECT role FROM workspace_members WHERE user_id = ? AND workspace_id = ?',
+      [customer.account.id, workspaceId],
+    )
+    if (!membership) return c.json({ error: 'You are not a member of that workspace.' }, 403)
+    const { rawKey } = ctx.apiKeyManager.create({
+      name: 'jigo-browser-session',
+      workspaceId,
+      userId: customer.account.id,
+      role: membership.role,
+      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+    })
+    ctx.apiKeyManager.revoke(customer.authRecord.id)
+    const secure = isSecureRequest(c, ctx.config.security.transport.proxy) ? '; Secure' : ''
+    c.header('Set-Cookie', `opendocuments_session=${encodeURIComponent(rawKey)}; HttpOnly; Path=/; Max-Age=604800; SameSite=Strict${secure}`)
+    c.header('Cache-Control', 'no-store')
+    return c.json({ switched: true, workspaceId })
   })
 
   app.get('/api/v1/account/team', (c) => {
