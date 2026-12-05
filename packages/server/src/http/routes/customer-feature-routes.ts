@@ -20,15 +20,17 @@ function customerFromRequest(ctx: AppContext, cookie?: string) {
   )
   if (!account) return null
   const activeWorkspaceId = auth.record.workspaceId
-  const membership = (activeWorkspaceId
+  // Never silently fall back to another workspace when a session names a
+  // workspace the account no longer belongs to.
+  const membership = activeWorkspaceId
     ? ctx.db.get<{ workspace_id: string; role: string }>(
         'SELECT workspace_id, role FROM workspace_members WHERE user_id = ? AND workspace_id = ?',
         [account.id, activeWorkspaceId],
       )
-    : undefined) || ctx.db.get<{ workspace_id: string; role: string }>(
-      'SELECT workspace_id, role FROM workspace_members WHERE user_id = ? ORDER BY created_at LIMIT 1',
-      [account.id],
-    )
+    : ctx.db.get<{ workspace_id: string; role: string }>(
+        'SELECT workspace_id, role FROM workspace_members WHERE user_id = ? ORDER BY created_at LIMIT 1',
+        [account.id],
+      )
   if (!membership) return null
   return { account, workspaceId: membership.workspace_id, role: membership.role, authRecord: auth.record }
 }
@@ -114,7 +116,7 @@ export function customerFeatureRoutes(ctx: AppContext) {
     if (plan !== 'professional') return c.json({ error: 'Team collaboration requires Professional.' }, 403)
     const body = await c.req.json<{ email?: unknown }>().catch(() => ({}))
     const email = typeof body.email === 'string' ? body.email.trim() : ''
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+    if (email.length > 254 || !/^[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?(?:\.[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?)+$/i.test(email)) {
       return c.json({ error: 'Enter a valid email address.' }, 400)
     }
     if (email.toLowerCase() === customer.account.email.toLowerCase()) {
