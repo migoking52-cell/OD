@@ -179,16 +179,15 @@ export function customerFeatureRoutes(ctx: AppContext) {
       return c.json({ error: 'Sign in with the email address that received this invitation.' }, 403)
     }
     const result = ctx.db.transaction(() => {
-      const current = ctx.db.get<{ id: string }>(
-        'SELECT id FROM customer_team_invitations WHERE id = ? AND accepted_at IS NULL AND expires_at > ?',
-        [invitation.id, now],
+      const consumed = ctx.db.run(
+        'UPDATE customer_team_invitations SET accepted_at = ? WHERE id = ? AND accepted_at IS NULL AND expires_at > ?',
+        [now, invitation.id, now],
       )
-      if (!current) return false
+      if (consumed.changes !== 1) return false
       ctx.db.run(
         'INSERT OR IGNORE INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)',
         [invitation.workspace_id, customer.account.id, 'member', now],
       )
-      ctx.db.run('UPDATE customer_team_invitations SET accepted_at = ? WHERE id = ? AND accepted_at IS NULL', [now, invitation.id])
       return true
     })
     if (!result) return c.json({ error: 'This invitation has already been used.' }, 409)
