@@ -1,0 +1,124 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { bootstrap, type AppContext } from '../../src/bootstrap.js'
+import { createApp } from '../../src/http/app.js'
+
+describe('Jigo customer workspace switching', () => {
+  let ctx: AppContext
+  let app: ReturnType<typeof createApp>
+  let tempDir: string
+  let accountId: string
+  let firstWorkspaceId: string
+  let secondWorkspaceId: string
+  let sessionKey: string
+  const previousAppUrl = process.env.JIGO_APP_URL
+
+  beforeEach(async () => {
+    process.env.JIGO_APP_URL = 'https://jigo.example.test'
+    tempDir = mkdtempSync(join(tmpdir(), 'jigo-workspaces-test-'))
+    ctx = await bootstrap({ dataDir: tempDir, configOverrides: { mode: 'team' } })
+    app = createApp(ctx)
+
+    const now = new Date().toISOString()
+    accountId = crypto.randomUUID()
+    ctx.db.run(
+      "INSERT INTO customer_accounts (id, email, email_normalized, password_hash, status, email_verified_at, created_at, updated_at) VALUES (?, ?, ?, ?, 'active', ?, ?, ?)",
+      [accountId, 'member@example.test', 'member@example.test', 'test-hash', now, now, now],
+    )
+
+    const first = ctx.workspaceManager.list()[0]
+    const second = ctx.workspaceManager.create('second-team', 'team')
+    firstWorkspaceId = first.id
+    secondWorkspaceId = second.id
+    ctx.db.run(
+      'INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)',
+      [firstWorkspaceId, accountId, 'admin', now],
+    )
+    ctx.db.run(
+      'INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)',
+      [secondWorkspaceId, accountId, 'member', now],
+    )
+    sessionKey = ctx.apiKeyManager.create({
+      name: 'jigo-browser-session',
+      workspaceId: firstWorkspaceId,
+      userId: accountId,
+      role: 'admin',
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    }).rawKey
+  })
+
+  afterEach(async () => {
+    await ctx.shutdown()
+    rmSync(tempDir, { recursive: true, force: true })
+    if (previousAppUrl === undefined) delete process.env.JIGO_APP_URL
+    else process.env.JIGO_APP_URL = previousAppUrl
+  })
+
+  it('lists only workspaces the signed-in customer belongs to and marks the active workspace', async () => {
+    const response = await app.request('/api/v1/account/workspaces', {
+      headers: { Cookie: `opendocuments_session=${encodeURIComponent(sessionKey)}` },
+    })
+
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body.activeWorkspaceId).toBe(firstWorkspaceId)
+    expect(body.workspaces).toHaveLength(2)
+    expect(body.workspaces.map((workspace: { id: string }) => workspace.id)).toEqual(
+      expect.arrayContaining([firstWorkspaceId, secondWorkspaceId]),
+    )
+  })
+
+  it('rotates the browser session when switching to a workspace the customer belongs to', async () => {
+    const response = await app.request('/api/v1/account/team/switch-workspace', {
+      method: 'POST',
+      headers: {
+        Cookie: `opendocuments_session=${encodeURIComponent(sessionKey)}`,
+        Origin: 'https://jigo.example.test',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ workspaceId: secondWorkspaceId }),
+    })
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ switched: true, workspaceId: secondWorkspaceId })
+    const cookie = response.headers.get('set-cookie')
+    expect(cookie).toContain('HttpOnly')
+    expect(cookie).toContain('SameSite=Strict')
+    const rotatedKey = decodeURIComponent(cookie!.match(/opendocuments_session=([^;]+)/)![1])
+    expect(ctx.apiKeyManager.validate(sessionKey)).toBeNull()
+    expect(ctx.apiKeyManager.validate(rotatedKey)?.record.workspaceId).toBe(secondWorkspaceId)
+  })
+
+  it('rejects switching to a workspace without membership', async () => {
+    const outsider = ctx.workspaceManager.create('outsider', 'team')
+    const response = await app.request('/api/v1/account/team/switch-workspace', {
+      method: 'POST',
+      headers: {
+        Cookie: `opendocuments_session=${encodeURIComponent(sessionKey)}`,
+        Origin: 'https://jigo.example.test',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ workspaceId: outsider.id }),
+    })
+
+    expect(response.status).toBe(403)
+    expect(ctx.apiKeyManager.validate(sessionKey)).not.toBeNull()
+  })
+
+  it('rejects cross-origin workspace switch requests', async () => {
+    const response = await app.request('/api/v1/account/team/switch-workspace', {
+      method: 'POST',
+      headers: {
+        Cookie: `opendocuments_session=${encodeURIComponent(sessionKey)}`,
+        Origin: 'https://attacker.example',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ workspaceId: secondWorkspaceId }),
+    })
+
+    expect(response.status).toBe(403)
+    expect(ctx.apiKeyManager.validate(sessionKey)).not.toBeNull()
+  })
+})
