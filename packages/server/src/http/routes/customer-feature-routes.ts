@@ -1,5 +1,5 @@
 import { Hono } from 'hono'
-import { randomBytes, createHash } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import type { AppContext } from '../../bootstrap.js'
 import { getCustomerPlan } from '../customer-entitlement-plans.js'
 
