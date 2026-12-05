@@ -56,10 +56,11 @@ export function documentRoutes(ctx: AppContext) {
       return c.json({ error: 'This document must be fully indexed before it can be analyzed.' }, 409)
     }
 
-    const quota = consumeCustomerAiRequest(ctx, auth.record.userId)
-    if (quota.isCustomer && !quota.allowed) {
-      return c.json({ code: 'AI_DAILY_LIMIT_REACHED', error: 'Your daily AI request limit has been reached.', used: quota.used, limit: quota.limit, resetsAt: new Date(Date.now() + 86400000).toISOString() }, 429)
+    if (ctx.readiness.modelStatus !== 'ready') {
+      return c.json({ error: 'The configured language model is unavailable. Please try again when the model is ready.' }, 503)
     }
+    const model = ctx.registry.getModels().find((candidate) => candidate.capabilities.llm && typeof candidate.generate === 'function')
+    if (!model?.generate) return c.json({ error: 'The configured language model is unavailable.' }, 503)
 
     const chunks = ctx.db.all<{ content: string }>(
       "SELECT content FROM chunks_fts WHERE chunk_id LIKE ? ORDER BY chunk_id",
@@ -68,8 +69,10 @@ export function documentRoutes(ctx: AppContext) {
     const sourceText = chunks.map((chunk) => chunk.content).join('\n\n').slice(0, 48000)
     if (!sourceText.trim()) return c.json({ error: 'No readable indexed text was found for this document.' }, 422)
 
-    const model = ctx.registry.getModels().find((candidate) => candidate.capabilities.llm && typeof candidate.generate === 'function')
-    if (!model?.generate) return c.json({ error: 'The configured language model is unavailable.' }, 503)
+    const quota = consumeCustomerAiRequest(ctx, auth.record.userId)
+    if (quota.isCustomer && !quota.allowed) {
+      return c.json({ code: 'AI_DAILY_LIMIT_REACHED', error: 'Your daily AI request limit has been reached.', used: quota.used, limit: quota.limit, resetsAt: new Date(Date.now() + 86400000).toISOString() }, 429)
+    }
 
     const prompt = [
       'You are Jigo Professional, an evidence-focused document analyst.',
