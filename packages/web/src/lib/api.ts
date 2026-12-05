@@ -70,6 +70,19 @@ export async function getDocument(id: string): Promise<Document> {
   return request(`/documents/${id}`)
 }
 
+export interface DocumentAnalysisResult {
+  documentId: string
+  documentTitle: string
+  analysis: string
+  sourceChunks: number
+  plan: 'professional'
+  generatedAt: string
+}
+
+export async function analyzeDocument(id: string): Promise<DocumentAnalysisResult> {
+  return request(`/documents/${encodeURIComponent(id)}/analyze`, { method: 'POST' })
+}
+
 export async function deleteDocument(id: string): Promise<void> {
   await request(`/documents/${id}`, { method: 'DELETE' })
 }
