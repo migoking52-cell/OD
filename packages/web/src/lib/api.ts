@@ -288,3 +288,25 @@ export async function getDashboardData() {
   ])
   return { stats, adminStats, connectorStatus, pluginHealth }
 }
+
+
+export interface SavedKnowledgeItem {
+  id: string
+  title: string
+  content: string
+  source_document_id: string | null
+  created_at: string
+  updated_at: string
+}
+
+export async function listSavedKnowledge(): Promise<{ items: SavedKnowledgeItem[]; count: number; limit: number }> {
+  return request('/account/saved-knowledge')
+}
+
+export async function createSavedKnowledge(input: { title: string; content: string; sourceDocumentId?: string }): Promise<{ id: string; used: number; limit: number }> {
+  return request('/account/saved-knowledge', { method: 'POST', body: JSON.stringify(input) })
+}
+
+export async function deleteSavedKnowledge(id: string): Promise<{ deleted: boolean }> {
+  return request(`/account/saved-knowledge/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
