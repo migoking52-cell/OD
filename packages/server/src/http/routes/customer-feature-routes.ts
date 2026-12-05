@@ -1,5 +1,5 @@
 import { Hono } from 'hono'
-import { randomBytes } from 'node:crypto'
+import { randomBytes, createHash } from 'node:crypto'
 import type { AppContext } from '../../bootstrap.js'
 import { getCustomerPlan } from '../customer-entitlement-plans.js'
 
@@ -98,6 +98,101 @@ export function customerFeatureRoutes(ctx: AppContext) {
       [c.req.param('id'), customer.account.id],
     )
     return c.json({ deleted: result.changes > 0 })
+  })
+
+  app.post('/api/v1/account/team/invitations', async (c) => {
+    const customer = customerFromRequest(ctx, c.req.header('Cookie'))
+    if (!customer) return c.json({ error: 'Authentication required' }, 401)
+    const plan = getCustomerPlan(ctx, customer.account.id)
+    if (plan !== 'professional') return c.json({ error: 'Team collaboration requires Professional.' }, 403)
+    const body = await c.req.json<{ email?: unknown }>().catch(() => ({}))
+    const email = typeof body.email === 'string' ? body.email.trim() : ''
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 254) {
+      return c.json({ error: 'Enter a valid email address.' }, 400)
+    }
+    if (email.toLowerCase() === customer.account.email.toLowerCase()) {
+      return c.json({ error: 'You are already a member of this workspace.' }, 409)
+    }
+    const seatLimitRaw = Number.parseInt(process.env.JIGO_PROFESSIONAL_TEAM_SEAT_LIMIT || '5', 10)
+    const seatLimit = Number.isSafeInteger(seatLimitRaw) && seatLimitRaw > 1 ? seatLimitRaw : 5
+    const memberCount = ctx.db.get<{ count: number }>(
+      'SELECT COUNT(*) as count FROM workspace_members WHERE workspace_id = ?',
+      [customer.workspaceId],
+    )?.count ?? 0
+    const pendingCount = ctx.db.get<{ count: number }>(
+      'SELECT COUNT(*) as count FROM customer_team_invitations WHERE workspace_id = ? AND accepted_at IS NULL AND expires_at > ?',
+      [customer.workspaceId, new Date().toISOString()],
+    )?.count ?? 0
+    if (memberCount + pendingCount >= seatLimit) {
+      return c.json({ error: 'Your Professional team has reached its seat limit.', used: memberCount, pending: pendingCount, limit: seatLimit }, 429)
+    }
+    const appUrl = process.env.JIGO_APP_URL
+    const apiKey = process.env.RESEND_API_KEY
+    const from = process.env.JIGO_EMAIL_FROM
+    if (!appUrl || !apiKey || !from) {
+      return c.json({ error: 'Team invitation email is not configured.' }, 503)
+    }
+    const existing = ctx.db.get<{ id: string }>(
+      'SELECT id FROM customer_team_invitations WHERE workspace_id = ? AND lower(invitee_email) = lower(?) AND accepted_at IS NULL AND expires_at > ?',
+      [customer.workspaceId, email, new Date().toISOString()],
+    )
+    if (existing) return c.json({ error: 'An active invitation already exists for this email.' }, 409)
+    const token = randomBytes(32).toString('base64url')
+    const id = randomBytes(16).toString('hex')
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
+    ctx.db.run(
+      'INSERT INTO customer_team_invitations (id, workspace_id, inviter_account_id, invitee_email, token_hash, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
+      [id, customer.workspaceId, customer.account.id, email, createHash('sha256').update(token).digest('hex'), expiresAt],
+    )
+    const invitationUrl = new URL('/invite', appUrl)
+    invitationUrl.searchParams.set('token', token)
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        from,
+        to: [email],
+        subject: 'You have been invited to a jigo team',
+        html: `<p>You have been invited to join a jigo workspace.</p><p><a href="${invitationUrl.toString()}">Accept invitation</a></p><p>This invitation expires in 7 days. If you were not expecting it, you can ignore this email.</p>`,
+      }),
+    }).catch(() => null)
+    if (!response?.ok) {
+      ctx.db.run('DELETE FROM customer_team_invitations WHERE id = ?', [id])
+      return c.json({ error: 'The invitation email could not be sent. Please try again.' }, 502)
+    }
+    return c.json({ invitationSent: true, expiresAt }, 201)
+  })
+
+  app.post('/api/v1/account/team/invitations/accept', async (c) => {
+    const customer = customerFromRequest(ctx, c.req.header('Cookie'))
+    if (!customer) return c.json({ error: 'Sign in before accepting a team invitation.' }, 401)
+    const body = await c.req.json<{ token?: unknown }>().catch(() => ({}))
+    const token = typeof body.token === 'string' ? body.token : ''
+    if (token.length < 20 || token.length > 256) return c.json({ error: 'Invalid invitation token.' }, 400)
+    const now = new Date().toISOString()
+    const invitation = ctx.db.get<{ id: string; workspace_id: string; invitee_email: string }>(
+      'SELECT id, workspace_id, invitee_email FROM customer_team_invitations WHERE token_hash = ? AND accepted_at IS NULL AND expires_at > ?',
+      [createHash('sha256').update(token).digest('hex'), now],
+    )
+    if (!invitation) return c.json({ error: 'This invitation is invalid, expired or already used.' }, 404)
+    if (invitation.invitee_email.toLowerCase() !== customer.account.email.toLowerCase()) {
+      return c.json({ error: 'Sign in with the email address that received this invitation.' }, 403)
+    }
+    const result = ctx.db.transaction(() => {
+      const current = ctx.db.get<{ id: string }>(
+        'SELECT id FROM customer_team_invitations WHERE id = ? AND accepted_at IS NULL AND expires_at > ?',
+        [invitation.id, now],
+      )
+      if (!current) return false
+      ctx.db.run(
+        'INSERT OR IGNORE INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)',
+        [invitation.workspace_id, customer.account.id, 'member', now],
+      )
+      ctx.db.run('UPDATE customer_team_invitations SET accepted_at = ? WHERE id = ? AND accepted_at IS NULL', [now, invitation.id])
+      return true
+    })
+    if (!result) return c.json({ error: 'This invitation has already been used.' }, 409)
+    return c.json({ joined: true })
   })
 
   app.get('/api/v1/account/team', (c) => {
