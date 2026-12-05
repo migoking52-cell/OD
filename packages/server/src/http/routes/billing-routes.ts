@@ -74,8 +74,10 @@ export function billingRoutes(ctx: AppContext) {
       new Date().getUTCMonth(),
       new Date().getUTCDate() + 1,
     )).toISOString()
+    const adsEnabled = plan === 'free' && process.env.JIGO_ADS_ENABLED === 'true'
     const entitlements = {
       ads: plan === 'free',
+      adsEnabled,
       aiUsage: plan === 'free' ? 'basic' : plan === 'premium' ? 'higher' : 'highest',
       informationSources: plan === 'free' ? 'basic' : 'expanded',
       advancedSearchAndOrganization: plan !== 'free',
