@@ -310,3 +310,23 @@ export async function createSavedKnowledge(input: { title: string; content: stri
 export async function deleteSavedKnowledge(id: string): Promise<{ deleted: boolean }> {
   return request(`/account/saved-knowledge/${encodeURIComponent(id)}`, { method: 'DELETE' })
 }
+
+
+export interface JigoTeamMember {
+  user_id: string
+  email: string | null
+  role: string
+  created_at: string
+}
+
+export async function getJigoTeam(): Promise<{ members: JigoTeamMember[]; count: number }> {
+  return request('/account/team')
+}
+
+export async function inviteJigoTeamMember(email: string): Promise<{ invitationSent: boolean; expiresAt: string }> {
+  return request('/account/team/invitations', { method: 'POST', body: JSON.stringify({ email }) })
+}
+
+export async function acceptJigoTeamInvitation(token: string): Promise<{ joined: boolean }> {
+  return request('/account/team/invitations/accept', { method: 'POST', body: JSON.stringify({ token }) })
+}
