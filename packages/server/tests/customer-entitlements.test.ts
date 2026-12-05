@@ -61,27 +61,40 @@ describe('customer AI entitlements', () => {
       isCustomer: false, allowed: true, limit: 0,
     })
   })
-  it('enforces connected-source limits by plan and ignores deleted connectors', () => {
-    const workspaceId = ctx.workspaceManager.list()[0].id
+  it('enforces connected-source limits independently for each customer workspace', () => {
+    const freeWorkspace = ctx.workspaceManager.create('free-plan-workspace', 'team')
+    const premiumWorkspace = ctx.workspaceManager.create('premium-plan-workspace', 'team')
+    const professionalWorkspace = ctx.workspaceManager.create('professional-plan-workspace', 'team')
     const free = createCustomer('free')
     const premium = createCustomer('premium')
     const professional = createCustomer('professional')
-    const addConnector = (id: string, name: string, deletedAt: string | null = null) => {
-      ctx.db.run(
-        'INSERT INTO connectors (id, workspace_id, name, type, config, deleted_at) VALUES (?, ?, ?, ?, ?, ?)',
-        [id, workspaceId, name, 'test', '{}', deletedAt],
-      )
+    const addConnectors = (workspaceId: string, count: number) => {
+      for (let index = 0; index < count; index++) {
+        ctx.db.run(
+          'INSERT INTO connectors (id, workspace_id, name, type, config) VALUES (?, ?, ?, ?, ?)',
+          [crypto.randomUUID(), workspaceId, `source-${index}`, 'test', '{}'],
+        )
+      }
     }
 
-    addConnector(crypto.randomUUID(), 'free-source')
-    expect(checkConnectorEntitlement(ctx, free, workspaceId)).toMatchObject({ isCustomer: true, allowed: false, plan: 'free', used: 1, limit: 1 })
+    addConnectors(freeWorkspace.id, 1)
+    expect(checkConnectorEntitlement(ctx, free, freeWorkspace.id)).toMatchObject({
+      isCustomer: true, allowed: false, plan: 'free', used: 1, limit: 1,
+    })
 
-    for (let i = 0; i < 5; i++) addConnector(crypto.randomUUID(), `premium-source-${i}`)
-    expect(checkConnectorEntitlement(ctx, premium, workspaceId)).toMatchObject({ isCustomer: true, allowed: false, plan: 'premium', used: 6, limit: 5 })
+    addConnectors(premiumWorkspace.id, 5)
+    expect(checkConnectorEntitlement(ctx, premium, premiumWorkspace.id)).toMatchObject({
+      isCustomer: true, allowed: false, plan: 'premium', used: 5, limit: 5,
+    })
 
-    for (let i = 0; i < 14; i++) addConnector(crypto.randomUUID(), `professional-source-${i}`)
-    addConnector(crypto.randomUUID(), 'deleted-source', new Date().toISOString())
-    expect(checkConnectorEntitlement(ctx, professional, workspaceId)).toMatchObject({ isCustomer: true, allowed: true, plan: 'professional', used: 20, limit: 20 })
+    addConnectors(professionalWorkspace.id, 19)
+    ctx.db.run(
+      'INSERT INTO connectors (id, workspace_id, name, type, config, deleted_at) VALUES (?, ?, ?, ?, ?, ?)',
+      [crypto.randomUUID(), professionalWorkspace.id, 'deleted-source', 'test', '{}', new Date().toISOString()],
+    )
+    expect(checkConnectorEntitlement(ctx, professional, professionalWorkspace.id)).toMatchObject({
+      isCustomer: true, allowed: true, plan: 'professional', used: 19, limit: 20,
+    })
   })
 
 })
