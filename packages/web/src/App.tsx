@@ -13,6 +13,7 @@ import { UnifiedDashboard } from './components/dashboard/UnifiedDashboard'
 import { LoginPage } from './components/auth/LoginPage'
 import { CollectionsPage } from './components/collections/CollectionsPage'
 import { SavedKnowledgePage } from './components/knowledge/SavedKnowledgePage'
+import { TeamPage } from './components/team/TeamPage'
 import { ApiError, createBrowserSession, getHealth } from './lib/api'
 import {
   clearRuntimeApiKey,
@@ -26,6 +27,7 @@ const PAGES: Record<string, () => React.ReactElement> = {
   documents: DocumentsPage,
   collections: CollectionsPage,
   knowledge: SavedKnowledgePage,
+  team: TeamPage,
   settings: SettingsPage,
   health: HealthPage,
   connectors: ConnectorsPage,
