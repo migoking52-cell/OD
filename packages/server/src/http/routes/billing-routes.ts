@@ -53,7 +53,10 @@ export function billingRoutes(ctx: AppContext) {
       [auth.record.userId],
     ) || row
     const active = refreshed && ['active', 'trialing'].includes(refreshed.status)
-    const plan = active ? refreshed.plan : 'free'
+    const subscribedPlan = active && ['free', 'premium', 'professional'].includes(refreshed.plan)
+      ? refreshed.plan
+      : 'free'
+    const plan = subscribedPlan
     const usageDate = new Date().toISOString().slice(0, 10)
     const usage = ctx.db.get<{ request_count: number }>(
       'SELECT request_count FROM customer_ai_usage WHERE account_id = ? AND usage_date = ?',
