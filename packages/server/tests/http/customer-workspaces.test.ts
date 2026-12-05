@@ -183,4 +183,36 @@ describe('Jigo customer workspace switching', () => {
     expect(response.status).toBe(401)
   })
 
+
+  it('rejects saved-knowledge creation once the Premium account limit is reached', async () => {
+    const now = new Date().toISOString()
+    ctx.db.run(
+      'INSERT INTO customer_subscriptions (id, account_id, plan, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+      [crypto.randomUUID(), accountId, 'premium', 'active', now, now],
+    )
+    for (let index = 0; index < 100; index++) {
+      ctx.db.run(
+        'INSERT INTO customer_saved_knowledge (id, account_id, title, content, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+        [crypto.randomUUID(), accountId, `Saved item ${index}`, 'Existing saved content', now, now],
+      )
+    }
+
+    const response = await app.request('/api/v1/account/saved-knowledge', {
+      method: 'POST',
+      headers: {
+        Cookie: `opendocuments_session=${encodeURIComponent(sessionKey)}`,
+        Origin: 'https://jigo.example.test',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ title: 'One too many', content: 'This should be rejected.' }),
+    })
+
+    expect(response.status).toBe(429)
+    expect(await response.json()).toMatchObject({ plan: 'premium', used: 100, limit: 100 })
+    expect(ctx.db.get<{ count: number }>(
+      'SELECT COUNT(*) as count FROM customer_saved_knowledge WHERE account_id = ?',
+      [accountId],
+    )?.count).toBe(100)
+  })
+
 })
