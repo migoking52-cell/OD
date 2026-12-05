@@ -62,11 +62,8 @@ export function documentRoutes(ctx: AppContext) {
     const model = ctx.registry.getModels().find((candidate) => candidate.capabilities.llm && typeof candidate.generate === 'function')
     if (!model?.generate) return c.json({ error: 'The configured language model is unavailable.' }, 503)
 
-    const chunks = ctx.db.all<{ content: string }>(
-      "SELECT content FROM chunks_fts WHERE chunk_id LIKE ? ORDER BY chunk_id",
-      [`${document.id}_chunk_%`],
-    )
-    const sourceText = chunks.map((chunk) => chunk.content).join('\n\n').slice(0, 48000)
+    const sourceChunks = await store.getDocumentChunks(document.id)
+    const sourceText = sourceChunks.join('\n\n').slice(0, 48000)
     if (!sourceText.trim()) return c.json({ error: 'No readable indexed text was found for this document.' }, 422)
 
     const quota = consumeCustomerAiRequest(ctx, auth.record.userId)
@@ -95,7 +92,7 @@ export function documentRoutes(ctx: AppContext) {
         documentId: document.id,
         documentTitle: document.title,
         analysis,
-        sourceChunks: chunks.length,
+        sourceChunks: sourceChunks.length,
         plan: 'professional',
         generatedAt: new Date().toISOString(),
       })
