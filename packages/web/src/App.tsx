@@ -12,6 +12,7 @@ import { PluginsPage } from './components/plugins/PluginsPage'
 import { UnifiedDashboard } from './components/dashboard/UnifiedDashboard'
 import { LoginPage } from './components/auth/LoginPage'
 import { CollectionsPage } from './components/collections/CollectionsPage'
+import { SavedKnowledgePage } from './components/knowledge/SavedKnowledgePage'
 import { ApiError, createBrowserSession, getHealth } from './lib/api'
 import {
   clearRuntimeApiKey,
@@ -24,6 +25,7 @@ const PAGES: Record<string, () => React.ReactElement> = {
   chat: ChatPage,
   documents: DocumentsPage,
   collections: CollectionsPage,
+  knowledge: SavedKnowledgePage,
   settings: SettingsPage,
   health: HealthPage,
   connectors: ConnectorsPage,
