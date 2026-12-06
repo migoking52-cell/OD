@@ -98,7 +98,8 @@ export function customerFeatureRoutes(ctx: AppContext) {
     if (!customer) return c.json({ error: 'Authentication required' }, 401)
     const plan = getCustomerPlan(ctx, customer.account.id)
     if (!plan || plan === 'free') return c.json({ error: 'Saved knowledge requires Premium or Professional.' }, 403)
-    const body = await c.req.json<{ title?: unknown; content?: unknown; sourceDocumentId?: unknown }>().catch(() => ({}))
+    const body = await c.req.json<{ title?: unknown; content?: unknown; sourceDocumentId?: unknown }>().catch(() => null)
+    if (!body) return c.json({ error: 'Invalid saved-knowledge request.' }, 400)
     const title = typeof body.title === 'string' ? body.title.trim() : ''
     const content = typeof body.content === 'string' ? body.content.trim() : ''
     if (!title || title.length > 160) return c.json({ error: 'Title is required and must be 160 characters or fewer.' }, 400)
@@ -137,11 +138,11 @@ export function customerFeatureRoutes(ctx: AppContext) {
   app.delete('/api/v1/account/saved-knowledge/:id', (c) => {
     const customer = customerFromRequest(ctx, c.req.header('Cookie'))
     if (!customer) return c.json({ error: 'Authentication required' }, 401)
-    const result = ctx.db.run(
-      'DELETE FROM customer_saved_knowledge WHERE id = ? AND account_id = ?',
+    const deleted = ctx.db.get<{ id: string }>(
+      'DELETE FROM customer_saved_knowledge WHERE id = ? AND account_id = ? RETURNING id',
       [c.req.param('id'), customer.account.id],
     )
-    return c.json({ deleted: result.changes > 0 })
+    return c.json({ deleted: Boolean(deleted) })
   })
 
   app.post('/api/v1/account/team/invitations', async (c) => {
@@ -149,7 +150,8 @@ export function customerFeatureRoutes(ctx: AppContext) {
     if (!customer) return c.json({ error: 'Authentication required' }, 401)
     const plan = getCustomerPlan(ctx, customer.account.id)
     if (plan !== 'professional') return c.json({ error: 'Team collaboration requires Professional.' }, 403)
-    const body = await c.req.json<{ email?: unknown }>().catch(() => ({}))
+    const body = await c.req.json<{ email?: unknown }>().catch(() => null)
+    if (!body) return c.json({ error: 'Invalid invitation request.' }, 400)
     const email = typeof body.email === 'string' ? body.email.trim() : ''
     if (email.length > 254 || !/^[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?(?:\.[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?)+$/i.test(email)) {
       return c.json({ error: 'Enter a valid email address.' }, 400)
@@ -211,7 +213,8 @@ export function customerFeatureRoutes(ctx: AppContext) {
     // Invitees are authenticated customer accounts before they become workspace members.
     const customer = customerAccountFromRequest(ctx, c.req.header('Cookie'))
     if (!customer) return c.json({ error: 'Sign in before accepting a team invitation.' }, 401)
-    const body = await c.req.json<{ token?: unknown }>().catch(() => ({}))
+    const body = await c.req.json<{ token?: unknown }>().catch(() => null)
+    if (!body) return c.json({ error: 'Invalid invitation acceptance request.' }, 400)
     const token = typeof body.token === 'string' ? body.token : ''
     if (token.length < 20 || token.length > 256) return c.json({ error: 'Invalid invitation token.' }, 400)
     const now = new Date().toISOString()
@@ -244,11 +247,11 @@ export function customerFeatureRoutes(ctx: AppContext) {
         [invitation.workspace_id],
       )?.count ?? 0
       if (memberCount >= seatLimit) return 'seats'
-      const consumed = ctx.db.run(
-        'UPDATE customer_team_invitations SET accepted_at = ? WHERE id = ? AND accepted_at IS NULL AND expires_at > ?',
+      const consumed = ctx.db.get<{ accepted_at: string }>(
+        'UPDATE customer_team_invitations SET accepted_at = ? WHERE id = ? AND accepted_at IS NULL AND expires_at > ? RETURNING accepted_at',
         [now, invitation.id, now],
       )
-      if (consumed.changes !== 1) return 'used'
+      if (!consumed) return 'used'
       ctx.db.run(
         'INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)',
         [invitation.workspace_id, customer.account.id, 'member', now],
@@ -290,18 +293,23 @@ export function customerFeatureRoutes(ctx: AppContext) {
   app.post('/api/v1/account/team/switch-workspace', async (c) => {
     const customer = customerFromRequest(ctx, c.req.header('Cookie'))
     if (!customer) return c.json({ error: 'Authentication required' }, 401)
-    const body = await c.req.json<{ workspaceId?: unknown }>().catch(() => ({}))
+    const body = await c.req.json<{ workspaceId?: unknown }>().catch(() => null)
+    if (!body) return c.json({ error: 'Invalid workspace switch request.' }, 400)
     const workspaceId = typeof body.workspaceId === 'string' ? body.workspaceId : ''
     const membership = ctx.db.get<{ role: string }>(
       'SELECT role FROM workspace_members WHERE user_id = ? AND workspace_id = ?',
       [customer.account.id, workspaceId],
     )
     if (!membership) return c.json({ error: 'You are not a member of that workspace.' }, 403)
+    if (!['admin', 'member', 'viewer'].includes(membership.role)) {
+      return c.json({ error: 'Workspace membership role is invalid.' }, 403)
+    }
+    const role = membership.role as 'admin' | 'member' | 'viewer'
     const { rawKey } = ctx.apiKeyManager.create({
       name: 'jigo-browser-session',
       workspaceId,
       userId: customer.account.id,
-      role: membership.role,
+      role,
       expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
     })
     ctx.apiKeyManager.revoke(customer.authRecord.id)
