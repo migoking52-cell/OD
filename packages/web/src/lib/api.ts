@@ -156,7 +156,7 @@ export async function shareConversation(id: string): Promise<{ shareUrl: string 
 
 // JIGO admin payment reporting
 export interface JigoPaymentSummary {
-  days: number; mode: 'test_only'; livePaymentsEnabled: false;
+  days: number; currency: string | null; mode: 'test_only'; livePaymentsEnabled: false;
   totals: { orders: number; pending: number; succeeded: number; failed: number; refunded: number; succeededMinor: number };
   daily: Array<{ day: string; orders: number; succeeded: number; succeeded_minor: number }>;
   note: string;
