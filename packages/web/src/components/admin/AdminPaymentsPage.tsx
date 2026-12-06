@@ -21,7 +21,7 @@ export function AdminPaymentsPage() {
   const maxOrders = Math.max(1, ...(data?.daily.map((d) => d.orders) || [0]))
   const money = (minor: number) => data?.currency
     ? new Intl.NumberFormat(undefined, { style: 'currency', currency: data.currency }).format(minor / 100)
-    : (minor / 100).toFixed(2) + ' (currency not configured'
+    : (minor / 100).toFixed(2) + ' (currency not configured)'
   return <div className="min-h-full bg-slate-50 px-4 py-6 text-slate-950 sm:px-6"><div className="mx-auto max-w-6xl space-y-6">
     <header className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-sm font-semibold text-blue-600">JIGO ADMINISTRATION</p><h1 className="mt-1 text-2xl font-semibold">Payment overview</h1><p className="mt-2 text-sm text-slate-500">Private reporting for JIGO administrators. Customers cannot see this dashboard.</p></div><div className="flex items-center gap-2"><select aria-label="Reporting period" value={days} onChange={(e) => setDays(Number(e.target.value))} className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm"><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option></select><button onClick={() => void refresh()} className="flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium"><RefreshCw size={15}/> Refresh</button></div></header>
     <div className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"><AlertCircle size={17}/><span><strong>Test mode only.</strong> Live payments and customer checkout are disabled.</span></div>
