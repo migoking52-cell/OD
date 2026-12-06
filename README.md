@@ -1,10 +1,10 @@
 <p align="center">
-  <h1 align="center">OpenDocuments</h1>
-  <p align="center"><strong>Self-hosted RAG platform for AI document search across GitHub, Notion, Google Drive, Confluence, S3, local files, and web sources</strong></p>
+  <h1 align="center">JIGO</h1>
+  <p align="center"><strong>Your information, all in one place.</strong></p>
 </p>
 
 <p align="center">
-  <a href="https://github.com/joungminsung/OpenDocuments/actions"><img src="https://github.com/joungminsung/OpenDocuments/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/joungminsung/OpenDocuments/actions"><img src="https://github.com/migoking52-cell/OD/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License"></a>
   <a href="https://nodejs.org"><img src="https://img.shields.io/badge/Node.js-20%2B-green.svg" alt="Node.js"></a>
   <a href="https://www.typescriptlang.org"><img src="https://img.shields.io/badge/TypeScript-5.5%2B-blue.svg" alt="TypeScript"></a>
@@ -23,7 +23,7 @@
 
 ---
 
-## What is OpenDocuments?
+## What is JIGO?
 
 **OpenDocuments is an open source, self-hosted RAG (Retrieval-Augmented Generation) platform that turns scattered company documents into an AI-searchable knowledge base.** It connects to sources like GitHub, Notion, Google Drive, Confluence, S3, Swagger/OpenAPI, local files, and web pages, indexes them with hybrid vector + keyword search, and answers natural-language questions with cited sources.
 
