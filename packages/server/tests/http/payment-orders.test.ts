@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { createHmac } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -144,5 +145,39 @@ describe('JIGO payment order ledger', () => {
       body: JSON.stringify({ plan: 'free', idempotencyKey: 'invalid-order-01' }),
     })
     expect(invalid.status).toBe(400)
+  })
+  it('rejects unsigned or incorrectly signed payment notifications', async () => {
+    process.env.JIGO_PAYGATE_WEBHOOK_MODE = 'test'
+    process.env.JIGO_PAYGATE_WEBHOOK_SECRET = 'a-test-secret-that-is-at-least-thirty-two-characters'
+    const response = await app.request('/api/v1/webhooks/paygate-to', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Jigo-Signature': '0'.repeat(64) },
+      body: JSON.stringify({ eventId: 'event-invalid-001', type: 'payment.succeeded', orderId: 'missing-order', amountMinor: 1200, currency: 'USD' }),
+    })
+    expect(response.status).toBe(401)
+  })
+
+  it('processes a signed test event once and rejects replay without granting entitlements', async () => {
+    process.env.JIGO_PAYGATE_WEBHOOK_MODE = 'test'
+    process.env.JIGO_PAYGATE_WEBHOOK_SECRET = 'a-test-secret-that-is-at-least-thirty-two-characters'
+    const created = await app.request('/api/v1/account/payment-orders', {
+      method: 'POST',
+      headers: { Cookie: 'opendocuments_session=' + encodeURIComponent(sessionKey), Origin: 'https://jigo.example.test', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ plan: 'premium', idempotencyKey: 'premium-webhook-order-01' }),
+    })
+    expect(created.status).toBe(201)
+    const createdBody = await created.json()
+    const payload = JSON.stringify({ eventId: 'event-payment-001', type: 'payment.succeeded', orderId: createdBody.order.id, amountMinor: 1200, currency: 'USD', providerReference: 'test-provider-ref-001' })
+    const signature = createHmac('sha256', process.env.JIGO_PAYGATE_WEBHOOK_SECRET).update(payload, 'utf8').digest('hex')
+    const send = () => app.request('/api/v1/webhooks/paygate-to', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Jigo-Signature': signature }, body: payload })
+    const first = await send()
+    expect(first.status).toBe(200)
+    expect(await first.json()).toMatchObject({ accepted: true, duplicate: false, status: 'succeeded', entitlementsChanged: false })
+    const replay = await send()
+    expect(replay.status).toBe(200)
+    expect(await replay.json()).toMatchObject({ accepted: true, duplicate: true })
+    expect(ctx.db.get<{ count: number }>('SELECT COUNT(*) AS count FROM payment_webhook_events WHERE provider_event_id = ?', ['event-payment-001'])?.count).toBe(1)
+    const subscription = ctx.db.get<{ plan: string }>('SELECT plan FROM customer_subscriptions WHERE account_id = ? ORDER BY created_at DESC LIMIT 1', [accountId])
+    expect(subscription?.plan ?? 'free').toBe('free')
   })
 })
