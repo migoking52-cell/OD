@@ -190,7 +190,7 @@ describe('JIGO payment order ledger', () => {
     const signature = createHmac('sha256', process.env.JIGO_PAYGATE_WEBHOOK_SECRET).update(payload, 'utf8').digest('hex')
     const send = () => app.request('/api/v1/webhooks/paygate-to', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Jigo-Signature': signature }, body: payload })
     const first = await send()
-    expect(first.status).toBe(200)
+    expect(first.status, await first.clone().text()).toBe(200)
     expect(await first.json()).toMatchObject({ accepted: true, duplicate: false, status: 'succeeded', entitlementsChanged: false })
     const replay = await send()
     expect(replay.status).toBe(200)
