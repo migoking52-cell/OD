@@ -126,7 +126,8 @@ export function billingRoutes(ctx: AppContext) {
     )
     if (!customer) return c.json({ error: 'An active Jigo customer account is required.' }, 401)
 
-    const body = await c.req.json<{ plan?: unknown; idempotencyKey?: unknown }>().catch(() => ({}))
+    const body = await c.req.json<{ plan?: unknown; idempotencyKey?: unknown }>().catch(() => null)
+    if (!body) return c.json({ error: 'Invalid payment order request.' }, 400)
     const plan = body.plan === 'premium' || body.plan === 'professional' ? body.plan : null
     if (!plan) return c.json({ error: 'Choose Premium or Professional.' }, 400)
     const key = typeof body.idempotencyKey === 'string' ? body.idempotencyKey.trim() : ''
