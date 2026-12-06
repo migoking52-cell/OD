@@ -125,6 +125,19 @@ describe('JIGO payment order ledger', () => {
       body: JSON.stringify({ plan: 'premium', idempotencyKey: 'premium-order-list-01' }),
     })
     expect(created.status).toBe(201)
+
+    // A different customer's order must never appear in this account's history.
+    const otherAccountId = crypto.randomUUID()
+    const now = new Date().toISOString()
+    ctx.db.run(
+      "INSERT INTO customer_accounts (id, email, email_normalized, password_hash, status, email_verified_at, created_at, updated_at) VALUES (?, ?, ?, ?, 'active', ?, ?, ?)",
+      [otherAccountId, 'other-payer@example.test', 'other-payer@example.test', 'test-hash', now, now, now],
+    )
+    ctx.db.run(
+      "INSERT INTO payment_orders (id, account_id, plan, provider, mode, status, amount_minor, currency, idempotency_key, created_at, updated_at) VALUES (?, ?, 'professional', 'paygate_to', 'test', 'pending', 2500, 'USD', ?, ?, ?)",
+      [crypto.randomUUID(), otherAccountId, 'other-customer-order-01', now, now],
+    )
+
     const listed = await app.request('/api/v1/account/payment-orders', {
       headers: { Cookie: `opendocuments_session=${encodeURIComponent(sessionKey)}` },
     })
