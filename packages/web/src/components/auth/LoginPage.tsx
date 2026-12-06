@@ -36,7 +36,7 @@ export function LoginPage({ onLogin, onCustomerLogin, errorMessage }: Props) {
   const [notice, setNotice] = useState('')
   const [error, setError] = useState(errorMessage || '')
   const [showPassword, setShowPassword] = useState(false)
-  const [token, setToken] = useState('')
+  const [token, setToken] = useState('')\n  const [invitationToken, setInvitationToken] = useState('')
 
   useEffect(() => {
     fetch('/auth/providers')
@@ -46,7 +46,7 @@ export function LoginPage({ onLogin, onCustomerLogin, errorMessage }: Props) {
       })
       .catch(() => setProviders([]))
     const params = new URLSearchParams(window.location.search)
-    const verificationToken = params.get('token')
+    const verificationToken = params.get('token')\n    const invite = params.get('invitationToken') || (window.location.pathname === '/invite' ? params.get('token') : null)\n    if (invite) setInvitationToken(invite)
     if (window.location.pathname.endsWith('/verify-email') && verificationToken) {
       setToken(verificationToken)
       setScreen('verify')
@@ -76,7 +76,7 @@ export function LoginPage({ onLogin, onCustomerLogin, errorMessage }: Props) {
         onCustomerLogin()
       } else if (screen === 'register') {
         if (password !== confirmPassword) throw new Error('Your passwords do not match.')
-        await postAuth('/auth/customer/register', { email, password })
+        await postAuth('/auth/customer/register', { email, password, invitationToken })
         setNotice('If this email address can be registered, a verification email will be sent. Check your inbox.')
       } else if (screen === 'forgot') {
         const result = await postAuth('/auth/customer/request-password-reset', { email })
