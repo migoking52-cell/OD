@@ -165,6 +165,10 @@ export function App() {
     return <ChatPage compact />
   }
 
+  if (window.location.pathname === '/invite') {
+    return <InvitationAcceptancePage />
+  }
+
   return (
     <>
       <CommandPalette />
