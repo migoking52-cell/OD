@@ -36,7 +36,8 @@ export function LoginPage({ onLogin, onCustomerLogin, errorMessage }: Props) {
   const [notice, setNotice] = useState('')
   const [error, setError] = useState(errorMessage || '')
   const [showPassword, setShowPassword] = useState(false)
-  const [token, setToken] = useState('')\n  const [invitationToken, setInvitationToken] = useState('')
+  const [token, setToken] = useState('')
+  const [invitationToken, setInvitationToken] = useState('')
 
   useEffect(() => {
     fetch('/auth/providers')
@@ -46,7 +47,9 @@ export function LoginPage({ onLogin, onCustomerLogin, errorMessage }: Props) {
       })
       .catch(() => setProviders([]))
     const params = new URLSearchParams(window.location.search)
-    const verificationToken = params.get('token')\n    const invite = params.get('invitationToken') || (window.location.pathname === '/invite' ? params.get('token') : null)\n    if (invite) setInvitationToken(invite)
+    const verificationToken = params.get('token')
+    const invite = params.get('invitationToken') || (window.location.pathname === '/invite' ? params.get('token') : null)
+    if (invite) setInvitationToken(invite)
     if (window.location.pathname.endsWith('/verify-email') && verificationToken) {
       setToken(verificationToken)
       setScreen('verify')
@@ -91,6 +94,8 @@ export function LoginPage({ onLogin, onCustomerLogin, errorMessage }: Props) {
         window.history.replaceState({}, '', '/')
       } else if (screen === 'verify') {
         await postAuth('/auth/customer/verify-email', { token })
+        if (invitationToken) window.history.replaceState({}, '', `/invite?token=${encodeURIComponent(invitationToken)}`)
+        else window.history.replaceState({}, '', '/')
         onCustomerLogin()
       } else if (screen === 'api-key') {
         const trimmed = key.trim()
