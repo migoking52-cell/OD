@@ -150,7 +150,10 @@ export function customerAuthRoutes(ctx: AppContext) {
       return c.json({ error: 'Account email URL is not configured.' }, 503)
     }
     const verifyUrl = new URL('/verify-email', appBaseUrl)
-    verifyUrl.searchParams.set('token', token)\n    if (typeof body.invitationToken === 'string' && body.invitationToken.length >= 20 && body.invitationToken.length <= 256) {\n      verifyUrl.searchParams.set('invitationToken', body.invitationToken)\n    }
+    verifyUrl.searchParams.set('token', token)
+    if (typeof body.invitationToken === 'string' && body.invitationToken.length >= 20 && body.invitationToken.length <= 256) {
+      verifyUrl.searchParams.set('invitationToken', body.invitationToken)
+    }
     const sent = await sendAccountEmail(email, 'Verify your jigo email', `<p>Welcome to jigo.</p><p>Verify your email using the link below. This link expires in 30 minutes.</p><p><a href="${verifyUrl.toString()}">Verify email</a></p>`)
     if (!sent) {
       ctx.db.run('DELETE FROM customer_accounts WHERE id = ?', [accountId])
