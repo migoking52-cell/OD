@@ -105,7 +105,8 @@ export function customerAuthRoutes(ctx: AppContext) {
     if (!process.env.RESEND_API_KEY || !process.env.JIGO_EMAIL_FROM) {
       return c.json({ error: 'Account email delivery is not configured. Registration is unavailable until email is configured.' }, 503)
     }
-    const body = await c.req.json<{ email?: unknown; password?: unknown; invitationToken?: unknown }>().catch(() => ({}))
+    const body = await c.req.json<{ email?: unknown; password?: unknown; invitationToken?: unknown }>().catch(() => null)
+    if (!body) return c.json({ error: 'Invalid registration request.' }, 400)
     const email = typeof body.email === 'string' ? body.email.trim() : ''
     const password = typeof body.password === 'string' ? body.password : ''
     if (email.length > 254 || !/^[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?(?:\.[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?)+$/i.test(email)) {
@@ -163,7 +164,8 @@ export function customerAuthRoutes(ctx: AppContext) {
   })
 
   app.post('/auth/customer/verify-email', async (c) => {
-    const body = await c.req.json<{ token?: unknown }>().catch(() => ({}))
+    const body = await c.req.json<{ token?: unknown }>().catch(() => null)
+    if (!body) return c.json({ error: 'Invalid verification request.' }, 400)
     const token = typeof body.token === 'string' ? body.token : ''
     if (!token || token.length > 200) return c.json({ error: 'Invalid or expired verification link.' }, 400)
     const accountId = consumeToken(ctx, token, 'email_verification')
@@ -190,7 +192,8 @@ export function customerAuthRoutes(ctx: AppContext) {
   })
 
   app.post('/auth/customer/login', async (c) => {
-    const body = await c.req.json<{ email?: unknown; password?: unknown }>().catch(() => ({}))
+    const body = await c.req.json<{ email?: unknown; password?: unknown }>().catch(() => null)
+    if (!body) return c.json({ error: 'Invalid login request.' }, 400)
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
     const password = typeof body.password === 'string' ? body.password : ''
     const account = ctx.db.get<{ id: string; email: string; password_hash: string; status: string }>(
@@ -231,7 +234,8 @@ export function customerAuthRoutes(ctx: AppContext) {
 
   app.post('/auth/customer/request-password-reset', async (c) => {
     if (!process.env.RESEND_API_KEY || !process.env.JIGO_EMAIL_FROM) return c.json({ message: 'If the account exists, recovery instructions will be sent.' }, 202)
-    const body = await c.req.json<{ email?: unknown }>().catch(() => ({}))
+    const body = await c.req.json<{ email?: unknown }>().catch(() => null)
+    if (!body) return c.json({ error: 'Invalid password-reset request.' }, 400)
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
     const account = ctx.db.get<{ id: string; email: string; status: string }>(
       "SELECT id, email, status FROM customer_accounts WHERE email_normalized = ? AND status = 'active'",
@@ -249,7 +253,8 @@ export function customerAuthRoutes(ctx: AppContext) {
   })
 
   app.post('/auth/customer/reset-password', async (c) => {
-    const body = await c.req.json<{ token?: unknown; password?: unknown }>().catch(() => ({}))
+    const body = await c.req.json<{ token?: unknown; password?: unknown }>().catch(() => null)
+    if (!body) return c.json({ error: 'Invalid password-reset request.' }, 400)
     const token = typeof body.token === 'string' ? body.token : ''
     const password = typeof body.password === 'string' ? body.password : ''
     if (password.length < PASSWORD_MIN_LENGTH || password.length > 128) return c.json({ error: `Password must be between ${PASSWORD_MIN_LENGTH} and 128 characters.` }, 400)
