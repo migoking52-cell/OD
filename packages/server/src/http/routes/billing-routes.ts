@@ -1,5 +1,5 @@
 import { Hono } from 'hono'
-import { randomUUID } from 'node:crypto'
+import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
 import type { AppContext } from '../../bootstrap.js'
 
 function sessionKey(cookie?: string): string | null {
@@ -180,6 +180,84 @@ export function billingRoutes(ctx: AppContext) {
       [customer.id],
     )
     return c.json({ orders })
+  })
+
+
+  // Test-only signed webhook contract. This is JIGO's internal adapter shape,
+  // not a claim that it matches PayGate.to's production signature format.
+  app.post('/api/v1/webhooks/paygate-to', async (c) => {
+    if (process.env.JIGO_PAYGATE_WEBHOOK_MODE !== 'test') {
+      return c.json({ error: 'Payment notifications are disabled until the provider adapter is configured.' }, 503)
+    }
+    const secret = process.env.JIGO_PAYGATE_WEBHOOK_SECRET
+    if (!secret || secret.length < 32) {
+      return c.json({ error: 'Test webhook verification is not configured.' }, 503)
+    }
+    const rawBody = await c.req.text()
+    if (rawBody.length > 16_384) return c.json({ error: 'Webhook payload is too large.' }, 413)
+    const supplied = c.req.header('X-Jigo-Signature') || ''
+    const expected = createHmac('sha256', secret).update(rawBody, 'utf8').digest()
+    const suppliedBytes = /^[a-f0-9]{64}$/i.test(supplied) ? Buffer.from(supplied, 'hex') : Buffer.alloc(0)
+    if (suppliedBytes.length !== expected.length || !timingSafeEqual(suppliedBytes, expected)) {
+      return c.json({ error: 'Invalid webhook signature.' }, 401)
+    }
+
+    let event: {
+      eventId?: unknown; type?: unknown; orderId?: unknown;
+      amountMinor?: unknown; currency?: unknown; providerReference?: unknown;
+    }
+    try { event = JSON.parse(rawBody) as typeof event } catch {
+      return c.json({ error: 'Invalid JSON payload.' }, 400)
+    }
+    if (
+      typeof event.eventId !== 'string' || !/^[A-Za-z0-9._:-]{8,160}$/.test(event.eventId) ||
+      !['payment.succeeded', 'payment.failed', 'payment.refunded'].includes(String(event.type)) ||
+      typeof event.orderId !== 'string' ||
+      !Number.isSafeInteger(event.amountMinor) || (event.amountMinor as number) <= 0 ||
+      typeof event.currency !== 'string' || !/^[A-Z]{3}$/.test(event.currency) ||
+      (event.providerReference !== undefined && (typeof event.providerReference !== 'string' || event.providerReference.length > 200))
+    ) return c.json({ error: 'Invalid payment event fields.' }, 400)
+
+    const result = ctx.db.transaction(() => {
+      const prior = ctx.db.get<{ id: string }>(
+        'SELECT id FROM payment_webhook_events WHERE provider = ? AND provider_event_id = ?',
+        ['paygate_to', event.eventId as string],
+      )
+      if (prior) return { duplicate: true, accepted: true }
+
+      const order = ctx.db.get<{
+        id: string; status: string; mode: string; amount_minor: number; currency: string;
+      }>(
+        'SELECT id, status, mode, amount_minor, currency FROM payment_orders WHERE id = ? AND provider = ?',
+        [event.orderId as string, 'paygate_to'],
+      )
+      const eventType = event.type as string
+      const matches = order && order.mode === 'test' &&
+        order.amount_minor === event.amountMinor && order.currency === event.currency
+      const transitionAllowed = matches && (
+        (eventType === 'payment.succeeded' && order.status === 'pending') ||
+        (eventType === 'payment.failed' && order.status === 'pending') ||
+        (eventType === 'payment.refunded' && order.status === 'succeeded')
+      )
+      const eventRowId = randomUUID()
+      const payloadHash = createHash('sha256').update(rawBody).digest('hex')
+      ctx.db.run(
+        'INSERT INTO payment_webhook_events (id, provider, provider_event_id, payment_order_id, event_type, payload_sha256, processing_status) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [eventRowId, 'paygate_to', event.eventId as string, order?.id ?? null, eventType, payloadHash, transitionAllowed ? 'processed' : 'rejected'],
+      )
+      if (!transitionAllowed || !order) return { duplicate: false, accepted: false }
+      const nextStatus = eventType === 'payment.succeeded' ? 'succeeded'
+        : eventType === 'payment.failed' ? 'failed' : 'refunded'
+      ctx.db.run(
+        'UPDATE payment_orders SET status = ?, provider_reference = COALESCE(?, provider_reference), updated_at = ? WHERE id = ? AND status = ? AND mode = ?',
+        [nextStatus, typeof event.providerReference === 'string' ? event.providerReference : null, new Date().toISOString(), order.id, order.status, 'test'],
+      )
+      return { duplicate: false, accepted: true, status: nextStatus }
+    })
+
+    if (result.duplicate) return c.json({ accepted: true, duplicate: true })
+    if (!result.accepted) return c.json({ accepted: false, error: 'Event does not match a pending test order or valid status transition.' }, 409)
+    return c.json({ accepted: true, duplicate: false, status: result.status, entitlementsChanged: false })
   })
 
   return app
