@@ -65,7 +65,7 @@ export function LoginPage({ onLogin, onCustomerLogin, errorMessage }: Props) {
     setNotice('')
     setScreen(next)
     if (next !== 'verify' && next !== 'reset') {
-      window.history.replaceState({}, '', '/')
+      if (!invitationToken) window.history.replaceState({}, '', '/')
       setToken('')
     }
   }
