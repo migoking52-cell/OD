@@ -165,6 +165,22 @@ export async function getJigoPaymentSummary(days = 7): Promise<JigoPaymentSummar
   return request(`/admin/payment-summary?days=${encodeURIComponent(String(days))}`)
 }
 
+// Customer billing history. The server scopes results to the authenticated account.
+export interface JigoPaymentOrder {
+  id: string
+  plan: string
+  provider: string
+  mode: string
+  status: string
+  amount_minor: number
+  currency: string
+  created_at: string
+  updated_at: string
+}
+export async function getJigoPaymentOrders(): Promise<{ orders: JigoPaymentOrder[] }> {
+  return request('/account/payment-orders')
+}
+
 // Admin
 export async function getAdminStats(): Promise<AdminStatsResponse> {
   return request('/admin/stats')
