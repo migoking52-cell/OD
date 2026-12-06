@@ -14,6 +14,7 @@ import { LoginPage } from './components/auth/LoginPage'
 import { CollectionsPage } from './components/collections/CollectionsPage'
 import { SavedKnowledgePage } from './components/knowledge/SavedKnowledgePage'
 import { TeamPage } from './components/team/TeamPage'
+import { InvitationAcceptancePage } from './components/team/InvitationAcceptancePage'
 import { ApiError, createBrowserSession, getHealth } from './lib/api'
 import {
   clearRuntimeApiKey,
