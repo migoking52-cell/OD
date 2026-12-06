@@ -48,6 +48,7 @@ export function LoginPage({ onLogin, onCustomerLogin, errorMessage }: Props) {
       .catch(() => setProviders([]))
     const params = new URLSearchParams(window.location.search)
     const verificationToken = params.get('token')
+    if (window.location.pathname === '/invite' && params.get('token')) setScreen('register')
     const invite = params.get('invitationToken') || (window.location.pathname === '/invite' ? params.get('token') : null)
     if (invite) setInvitationToken(invite)
     if (window.location.pathname.endsWith('/verify-email') && verificationToken) {
