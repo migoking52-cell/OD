@@ -526,5 +526,47 @@ export function adminRoutes(ctx: AppContext) {
     }
   })
 
+
+  app.get('/api/v1/admin/payment-summary', requireRole('admin'), requireScope('admin'), (c) => {
+    const requestedDays = Number.parseInt(c.req.query('days') || '7', 10)
+    const days = Number.isSafeInteger(requestedDays) ? Math.min(Math.max(requestedDays, 1), 90) : 7
+    const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString()
+    const totals = ctx.db.get<{
+      order_count: number; pending_count: number; succeeded_count: number;
+      failed_count: number; refunded_count: number; succeeded_minor: number;
+    }>(
+      `SELECT COUNT(*) AS order_count,
+        SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending_count,
+        SUM(CASE WHEN status = 'succeeded' THEN 1 ELSE 0 END) AS succeeded_count,
+        SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed_count,
+        SUM(CASE WHEN status = 'refunded' THEN 1 ELSE 0 END) AS refunded_count,
+        COALESCE(SUM(CASE WHEN status = 'succeeded' THEN amount_minor ELSE 0 END), 0) AS succeeded_minor
+       FROM payment_orders WHERE created_at >= ?`,
+      [since],
+    )
+    const daily = ctx.db.all<{ day: string; orders: number; succeeded: number; succeeded_minor: number }>(
+      `SELECT date(created_at) AS day, COUNT(*) AS orders,
+        SUM(CASE WHEN status = 'succeeded' THEN 1 ELSE 0 END) AS succeeded,
+        COALESCE(SUM(CASE WHEN status = 'succeeded' THEN amount_minor ELSE 0 END), 0) AS succeeded_minor
+       FROM payment_orders WHERE created_at >= ? GROUP BY date(created_at) ORDER BY day ASC`,
+      [since],
+    )
+    return c.json({
+      days,
+      mode: 'test_only',
+      livePaymentsEnabled: false,
+      totals: {
+        orders: totals?.order_count ?? 0,
+        pending: totals?.pending_count ?? 0,
+        succeeded: totals?.succeeded_count ?? 0,
+        failed: totals?.failed_count ?? 0,
+        refunded: totals?.refunded_count ?? 0,
+        succeededMinor: totals?.succeeded_minor ?? 0,
+      },
+      daily,
+      note: 'Test-mode order ledger only. No live payments are processed by this endpoint.',
+    })
+  })
+
   return app
 }
