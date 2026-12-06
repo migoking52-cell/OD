@@ -2,7 +2,6 @@ CREATE TABLE IF NOT EXISTS payment_webhook_events (
   id TEXT PRIMARY KEY,
   provider TEXT NOT NULL,
   provider_event_id TEXT NOT NULL,
-  payment_order_id TEXT,
   event_type TEXT NOT NULL,
   payload_sha256 TEXT NOT NULL,
   processing_status TEXT NOT NULL CHECK (processing_status IN ('processed', 'rejected')),
