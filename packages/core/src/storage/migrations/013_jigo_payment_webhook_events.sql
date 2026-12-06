@@ -11,4 +11,4 @@ CREATE TABLE IF NOT EXISTS payment_webhook_events (
   FOREIGN KEY(payment_order_id) REFERENCES payment_orders(id) ON DELETE SET NULL
 );
 CREATE INDEX IF NOT EXISTS idx_payment_webhook_events_received
-  ON payment_webhook_events(received_at DESC);
+  ON payment_webhook_events(id DESC);
