@@ -13,6 +13,9 @@ import { tagRoutes } from './routes/tags.js'
 import { collectionRoutes } from './routes/collections.js'
 import { pluginRoutes } from './routes/plugins.js'
 import { authRoutes } from './routes/auth-routes.js'
+import { customerAuthRoutes } from './routes/customer-auth-routes.js'
+import { billingRoutes } from './routes/billing-routes.js'
+import { customerFeatureRoutes } from './routes/customer-feature-routes.js'
 import { workbenchRoutes } from './routes/workbench.js'
 import { getSharedConversationHandler } from './routes/conversations.js'
 import { authMiddleware } from './middleware/auth.js'
@@ -66,8 +69,15 @@ export function createApp(ctx: AppContext, opts?: AppOptions) {
   app.use('/api/*', enforceSecureTransport)
   app.use('/shared/*', enforceSecureTransport)
 
-  // OAuth routes are public but still follow the team-mode transport policy.
+  // Public account endpoints are rate-limited before authentication.
+  app.use('/auth/customer/*', rateLimit({ max: 8, windowMs: 60000, trustedProxy: ctx.config.security.transport.proxy, ipOnly: true }))
+  app.use('/webhooks/*', rateLimit({ max: 120, windowMs: 60000, trustedProxy: ctx.config.security.transport.proxy, ipOnly: true }))
+
+  // OAuth and customer account routes are public but follow transport policy.
   app.route('/', authRoutes(ctx))
+  app.route('/', customerAuthRoutes(ctx))
+  app.route('/', billingRoutes(ctx))
+  app.route('/', customerFeatureRoutes(ctx))
   const sharedConversationHandler = getSharedConversationHandler(ctx)
   app.get('/shared/:token', sharedConversationHandler)
   app.get('/api/v1/shared/:token', sharedConversationHandler)

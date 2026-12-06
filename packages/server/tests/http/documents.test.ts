@@ -50,6 +50,108 @@ describe('Document Routes', () => {
     expect(res.status).toBe(404)
   })
 
+  it('blocks advanced analysis for Free customer accounts', async () => {
+    const teamDir = mkdtempSync(join(tmpdir(), 'jigo-analysis-test-'))
+    const teamCtx = await bootstrap({
+      dataDir: teamDir,
+      configOverrides: {
+        mode: 'team',
+        model: {
+          provider: 'stub', llm: 'stub-llm', embedding: 'stub-embedding',
+          apiKey: '', baseUrl: '', embeddingDimensions: 384,
+        } as any,
+      },
+    })
+    try {
+    const teamApp = createApp(teamCtx)
+    const now = new Date().toISOString()
+    const accountId = crypto.randomUUID()
+    const workspaceId = teamCtx.workspaceManager.list()[0].id
+    teamCtx.db.run(
+      "INSERT INTO customer_accounts (id, email, email_normalized, password_hash, status, email_verified_at, created_at, updated_at) VALUES (?, ?, ?, ?, 'active', ?, ?, ?)",
+      [accountId, `${accountId}@example.test`, `${accountId}@example.test`, 'test-hash', now, now, now],
+    )
+    teamCtx.db.run(
+      "INSERT INTO customer_subscriptions (id, account_id, plan, status, created_at, updated_at) VALUES (?, ?, 'free', 'active', ?, ?)",
+      [crypto.randomUUID(), accountId, now, now],
+    )
+    teamCtx.db.run(
+      'INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)',
+      [workspaceId, accountId, 'admin', now],
+    )
+    const session = teamCtx.apiKeyManager.create({
+      name: 'jigo-browser-session', workspaceId, userId: accountId, role: 'admin',
+    }).rawKey
+
+    const res = await teamApp.request('/api/v1/documents/missing/analyze', {
+      method: 'POST',
+      headers: { Cookie: `opendocuments_session=${encodeURIComponent(session)}` },
+    })
+
+    expect(res.status).toBe(403)
+    expect(await res.json()).toMatchObject({ code: 'PROFESSIONAL_REQUIRED', plan: 'free' })
+    } finally {
+      await teamCtx.shutdown()
+      rmSync(teamDir, { recursive: true, force: true })
+    }
+  })
+
+  it('does not consume Professional AI quota when the model is unavailable', async () => {
+    const teamDir = mkdtempSync(join(tmpdir(), 'jigo-analysis-readiness-test-'))
+    const teamCtx = await bootstrap({
+      dataDir: teamDir,
+      configOverrides: {
+        mode: 'team',
+        model: {
+          provider: 'stub', llm: 'stub-llm', embedding: 'stub-embedding',
+          apiKey: '', baseUrl: '', embeddingDimensions: 384,
+        } as any,
+      },
+    })
+    try {
+    const teamApp = createApp(teamCtx)
+    const now = new Date().toISOString()
+    const accountId = crypto.randomUUID()
+    const workspaceId = teamCtx.workspaceManager.list()[0].id
+    teamCtx.db.run(
+      "INSERT INTO customer_accounts (id, email, email_normalized, password_hash, status, email_verified_at, created_at, updated_at) VALUES (?, ?, ?, ?, 'active', ?, ?, ?)",
+      [accountId, `${accountId}@example.test`, `${accountId}@example.test`, 'test-hash', now, now, now],
+    )
+    teamCtx.db.run(
+      "INSERT INTO customer_subscriptions (id, account_id, plan, status, created_at, updated_at) VALUES (?, ?, 'professional', 'active', ?, ?)",
+      [crypto.randomUUID(), accountId, now, now],
+    )
+    teamCtx.db.run(
+      'INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)',
+      [workspaceId, accountId, 'admin', now],
+    )
+    const session = teamCtx.apiKeyManager.create({
+      name: 'jigo-browser-session', workspaceId, userId: accountId, role: 'admin',
+    }).rawKey
+    const document = await teamCtx.pipeline.ingest({
+      title: 'analysis-test.md',
+      content: '# Analysis test\\n\\nA short document for analysis testing.',
+      sourceType: 'upload',
+      sourcePath: '/analysis-test.md',
+      fileType: '.md',
+    })
+
+    const res = await teamApp.request(`/api/v1/documents/${document.documentId}/analyze`, {
+      method: 'POST',
+      headers: { Cookie: `opendocuments_session=${encodeURIComponent(session)}` },
+    })
+
+    expect(res.status).toBe(503)
+    expect(teamCtx.db.get<{ request_count: number }>(
+      'SELECT request_count FROM customer_ai_usage WHERE account_id = ? AND usage_date = ?',
+      [accountId, now.slice(0, 10)],
+    )).toBeUndefined()
+    } finally {
+      await teamCtx.shutdown()
+      rmSync(teamDir, { recursive: true, force: true })
+    }
+  })
+
   it('requires document:write scope to upload documents in team mode', async () => {
     const teamDir = mkdtempSync(join(tmpdir(), 'opendocuments-test-'))
     const teamCtx = await bootstrap({

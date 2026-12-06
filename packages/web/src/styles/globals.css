@@ -7,3 +7,26 @@
     @apply antialiased;
   }
 }
+
+/* jigo responsive foundation */
+html, body, #root {
+  min-height: 100%;
+}
+body {
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+button, input, select, textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+@media (max-width: 640px) {
+  .jigo-login {
+    padding: 0;
+  }
+  .jigo-login > div {
+    min-height: 100svh;
+    border-radius: 0;
+    border-left: 0;
+    border-right: 0;
+  }
+}

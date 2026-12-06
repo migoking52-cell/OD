@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ArrowLeft, Database, FileText, FolderPlus, Hash, RefreshCw, Trash2 } from 'lucide-react'
-import { addDocumentToCollection, deleteDocument, getDocument, listCollections } from '../../lib/api'
+import { addDocumentToCollection, analyzeDocument, deleteDocument, getDocument, listCollections } from '../../lib/api'
 import type { Collection, Document } from '../../lib/types'
+import type { DocumentAnalysisResult } from '../../lib/api'
 import { useAppStore } from '../../stores/appStore'
 import { translate as tr, type Locale } from '../../lib/i18n'
 
@@ -49,6 +50,9 @@ export function DocumentDetail({ documentId, onBack, onDeleted }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
+  const [analysis, setAnalysis] = useState<DocumentAnalysisResult | null>(null)
+  const [analyzing, setAnalyzing] = useState(false)
+  const [analysisError, setAnalysisError] = useState<string | null>(null)
 
   const refresh = async () => {
     setLoading(true)
@@ -74,6 +78,21 @@ export function DocumentDetail({ documentId, onBack, onDeleted }: Props) {
     if (document.chunk_count === 0) return t('docDetail.noChunks')
     return t('docDetail.ready')
   }, [document, locale])
+
+  const handleAnalyze = async () => {
+    if (!document || analyzing) return
+    setAnalyzing(true)
+    setAnalysisError(null)
+    setAnalysis(null)
+    try {
+      const result = await analyzeDocument(document.id)
+      setAnalysis(result)
+    } catch (err) {
+      setAnalysisError(err instanceof Error ? err.message : 'Document analysis could not be completed.')
+    } finally {
+      setAnalyzing(false)
+    }
+  }
 
   const handleDelete = async () => {
     if (!document || !confirm(t('documents.deleteConfirm', { title: document.title }))) return
@@ -182,6 +201,34 @@ export function DocumentDetail({ documentId, onBack, onDeleted }: Props) {
             <Field label={t('docDetail.updated')} value={formatDate(document.updated_at, locale)} />
             <Field label={t('docDetail.indexed')} value={formatDate(document.indexed_at, locale)} />
           </div>
+        </section>
+
+        <section className="rounded-lg border border-violet-200 bg-white p-5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-wide text-violet-700">Jigo Professional</p>
+              <h3 className="mt-1 text-[16px] font-semibold text-slate-950">Advanced document analysis</h3>
+              <p className="mt-1 text-[13px] text-slate-500">Generate an evidence-focused report from this indexed document, including key findings, risks and unanswered questions.</p>
+            </div>
+            <button
+              onClick={() => void handleAnalyze()}
+              disabled={analyzing || document.status !== 'indexed' || document.chunk_count < 1}
+              className="flex h-10 items-center gap-2 rounded-lg bg-violet-700 px-4 text-[13px] font-semibold text-white hover:bg-violet-800 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {analyzing ? <RefreshCw size={15} className="animate-spin" /> : <FileText size={15} />}
+              {analyzing ? 'Analyzing…' : 'Analyze document'}
+            </button>
+          </div>
+          {analysisError && <p role="alert" className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-800">{analysisError}</p>}
+          {analysis && (
+            <div className="mt-4 border-t border-slate-100 pt-4">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                <span>{analysis.sourceChunks} source chunks analyzed</span>
+                <span>{formatDate(analysis.generatedAt, locale)}</span>
+              </div>
+              <pre className="whitespace-pre-wrap break-words font-sans text-[13px] leading-6 text-slate-700">{analysis.analysis}</pre>
+            </div>
+          )}
         </section>
 
         <div className="grid gap-5 lg:grid-cols-[1fr_320px]">

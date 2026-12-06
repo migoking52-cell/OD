@@ -209,6 +209,19 @@ export class DocumentStore {
     }
   }
 
+  /**
+   * Returns the original indexed text chunks for one live document in this workspace.
+   * FTS augmentation is intentionally excluded so downstream analysis sees source text only.
+   */
+  async getDocumentChunks(documentId: string): Promise<string[]> {
+    const document = this.getDocument(documentId)
+    if (!document || document.status !== 'indexed' || document.chunk_count < 1) return []
+    const ids = Array.from({ length: document.chunk_count }, (_, index) => `${documentId}_chunk_${index}`)
+    const records = await this.vectorDb.getByIds(COLLECTION, ids, { workspace_id: this.workspaceId })
+    const byId = new Map(records.map((record) => [record.id, record.content]))
+    return ids.map((id) => byId.get(id)).filter((content): content is string => typeof content === 'string')
+  }
+
   async searchChunks(queryEmbedding: number[], topK: number, minScore?: number, chunkType?: string): Promise<SearchResult[]> {
     const results = await this.vectorDb.search(COLLECTION, {
       embedding: queryEmbedding,

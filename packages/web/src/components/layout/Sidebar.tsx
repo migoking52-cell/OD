@@ -2,13 +2,15 @@ import { useAppStore } from '../../stores/appStore'
 import { useChatStore } from '../../stores/chatStore'
 import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import { deleteConversation, getConversationMessages, listConversations } from '../../lib/api'
+import { deleteConversation, getConversationMessages, listConversations, getJigoAccountProfile } from '../../lib/api'
 import type { ChatMessage, Conversation, ConversationMessage, SearchResult } from '../../lib/types'
 import {
   Clock3,
   FileText,
   Folder,
   Link2,
+  Bookmark,
+  Users,
   MessageSquare,
   Plus,
   Search,
@@ -18,14 +20,18 @@ import {
 } from 'lucide-react'
 import { translate as tr, type Locale } from '../../lib/i18n'
 
-type PageId = 'chat' | 'documents' | 'collections' | 'connectors' | 'health' | 'settings'
+type PageId = 'chat' | 'documents' | 'collections' | 'knowledge' | 'team' | 'connectors' | 'health' | 'settings' | 'payments' | 'billing'
 
 const NAV_ITEMS: { id: PageId; labelKey: string; icon: ReactNode }[] = [
   { id: 'chat', labelKey: 'nav.ask', icon: <Search size={19} strokeWidth={2} /> },
   { id: 'documents', labelKey: 'nav.documents', icon: <FileText size={19} strokeWidth={1.9} /> },
   { id: 'collections', labelKey: 'nav.collections', icon: <Folder size={19} strokeWidth={1.9} /> },
+  { id: 'knowledge', labelKey: 'Saved knowledge', icon: <Bookmark size={19} strokeWidth={1.9} /> },
+  { id: 'team', labelKey: 'Team', icon: <Users size={19} strokeWidth={1.9} /> },
   { id: 'connectors', labelKey: 'nav.connections', icon: <Link2 size={19} strokeWidth={1.9} /> },
   { id: 'health', labelKey: 'nav.activity', icon: <Clock3 size={19} strokeWidth={1.9} /> },
+  { id: 'billing', labelKey: 'Billing history', icon: <ShieldCheck size={19} strokeWidth={1.9} /> },
+  { id: 'payments', labelKey: 'Payment admin', icon: <ShieldCheck size={19} strokeWidth={1.9} /> },
 ]
 
 function NavButton({ item, active, locale, onClick }: { item: { id: PageId; labelKey: string; icon: ReactNode }; active: boolean; locale: Locale; onClick: () => void }) {
@@ -49,8 +55,8 @@ function NavButton({ item, active, locale, onClick }: { item: { id: PageId; labe
 
 function LogoMark() {
   return (
-    <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-blue-100 bg-white text-blue-600 shadow-sm">
-      <ShieldCheck size={22} strokeWidth={2.2} />
+    <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-violet-100 bg-violet-50 text-violet-700 shadow-sm">
+      <span className="text-[19px] font-black leading-none">j</span>
     </div>
   )
 }
@@ -110,9 +116,9 @@ export function Sidebar() {
     setConversationsLoading,
     setMessages,
   } = useChatStore()
+  const [isJigoAdmin, setIsJigoAdmin] = useState(false)
   const [loadingConversationId, setLoadingConversationId] = useState<string | null>(null)
   const [deletingConversationId, setDeletingConversationId] = useState<string | null>(null)
-
   const sortedConversations = useMemo(() => {
     return [...conversations].sort((a, b) => {
       if (conversationSort === 'title') {
@@ -136,6 +142,11 @@ export function Sidebar() {
 
   useEffect(() => {
     void refreshConversations()
+    let cancelled = false
+    void getJigoAccountProfile().then((profile) => {
+      if (!cancelled) setIsJigoAdmin(profile.role === 'admin')
+    }).catch(() => { if (!cancelled) setIsJigoAdmin(false) })
+    return () => { cancelled = true }
   }, [])
 
   const handleNewChat = () => {
@@ -177,7 +188,7 @@ export function Sidebar() {
     <aside className="flex h-screen w-[72px] shrink-0 flex-col border-r border-slate-200 bg-white lg:w-[264px]">
       <div className="flex h-[72px] items-center justify-center gap-3 px-2 lg:justify-start lg:px-5">
         <LogoMark />
-        <h1 className="hidden text-[21px] font-semibold tracking-[-0.01em] text-slate-950 lg:block">OpenDocuments</h1>
+        <div className="hidden min-w-0 lg:block"><h1 className="text-[21px] font-bold tracking-[-0.04em] text-slate-950">jigo</h1><p className="text-[10px] text-slate-400">Your information, all in one place.</p></div>
       </div>
 
       <nav className="px-2 pt-3">
@@ -191,7 +202,7 @@ export function Sidebar() {
           <span className="hidden lg:inline">{t('nav.newChat')}</span>
         </button>
         <div className="space-y-1">
-          {NAV_ITEMS.map((item) => (
+          {NAV_ITEMS.filter((item) => item.id !== 'payments' || isJigoAdmin).map((item) => (
             <NavButton
               key={item.id}
               item={item}

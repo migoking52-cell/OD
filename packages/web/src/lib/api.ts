@@ -70,6 +70,19 @@ export async function getDocument(id: string): Promise<Document> {
   return request(`/documents/${id}`)
 }
 
+export interface DocumentAnalysisResult {
+  documentId: string
+  documentTitle: string
+  analysis: string
+  sourceChunks: number
+  plan: 'professional'
+  generatedAt: string
+}
+
+export async function analyzeDocument(id: string): Promise<DocumentAnalysisResult> {
+  return request(`/documents/${encodeURIComponent(id)}/analyze`, { method: 'POST' })
+}
+
 export async function deleteDocument(id: string): Promise<void> {
   await request(`/documents/${id}`, { method: 'DELETE' })
 }
@@ -139,6 +152,33 @@ export async function deleteConversation(id: string): Promise<{ deleted: true }>
 
 export async function shareConversation(id: string): Promise<{ shareUrl: string }> {
   return request(`/conversations/${encodeURIComponent(id)}/share`, { method: 'POST' })
+}
+
+// JIGO admin payment reporting
+export interface JigoPaymentSummary {
+  days: number; currency: string | null; mode: 'test_only'; livePaymentsEnabled: false;
+  totals: { orders: number; pending: number; succeeded: number; failed: number; refunded: number; succeededMinor: number };
+  daily: Array<{ day: string; orders: number; succeeded: number; succeeded_minor: number }>;
+  note: string;
+}
+export async function getJigoPaymentSummary(days = 7): Promise<JigoPaymentSummary> {
+  return request(`/admin/payment-summary?days=${encodeURIComponent(String(days))}`)
+}
+
+// Customer billing history. The server scopes results to the authenticated account.
+export interface JigoPaymentOrder {
+  id: string
+  plan: string
+  provider: string
+  mode: string
+  status: string
+  amount_minor: number
+  currency: string
+  created_at: string
+  updated_at: string
+}
+export async function getJigoPaymentOrders(): Promise<{ orders: JigoPaymentOrder[] }> {
+  return request('/account/payment-orders')
 }
 
 // Admin
@@ -287,4 +327,80 @@ export async function getDashboardData() {
     getStats(), getAdminStats(), getConnectorStatus(), getPluginHealth(),
   ])
   return { stats, adminStats, connectorStatus, pluginHealth }
+}
+
+
+export interface SavedKnowledgeItem {
+  id: string
+  title: string
+  content: string
+  source_document_id: string | null
+  created_at: string
+  updated_at: string
+}
+
+export async function listSavedKnowledge(): Promise<{ items: SavedKnowledgeItem[]; count: number; limit: number }> {
+  return request('/account/saved-knowledge')
+}
+
+export async function createSavedKnowledge(input: { title: string; content: string; sourceDocumentId?: string }): Promise<{ id: string; used: number; limit: number }> {
+  return request('/account/saved-knowledge', { method: 'POST', body: JSON.stringify(input) })
+}
+
+export async function deleteSavedKnowledge(id: string): Promise<{ deleted: boolean }> {
+  return request(`/account/saved-knowledge/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+
+export interface JigoTeamMember {
+  user_id: string
+  email: string | null
+  role: string
+  created_at: string
+}
+
+export async function getJigoTeam(): Promise<{ members: JigoTeamMember[]; count: number }> {
+  return request('/account/team')
+}
+
+export async function inviteJigoTeamMember(email: string): Promise<{ invitationSent: boolean; expiresAt: string }> {
+  return request('/account/team/invitations', { method: 'POST', body: JSON.stringify({ email }) })
+}
+
+export async function acceptJigoTeamInvitation(token: string): Promise<{ joined: boolean }> {
+  return request('/account/team/invitations/accept', { method: 'POST', body: JSON.stringify({ token }) })
+}
+
+
+export interface JigoWorkspace {
+  id: string
+  name: string
+  role: string
+  created_at: string
+}
+
+export async function listJigoWorkspaces(): Promise<{ workspaces: JigoWorkspace[]; activeWorkspaceId: string }> {
+  return request('/account/workspaces')
+}
+
+export async function switchJigoWorkspace(workspaceId: string): Promise<{ switched: boolean; workspaceId: string }> {
+  return request('/account/team/switch-workspace', { method: 'POST', body: JSON.stringify({ workspaceId }) })
+}
+
+
+export interface JigoAccountProfile {
+  email: string
+  workspace: string
+  role: string
+  plan: string
+}
+
+export async function getJigoAccountProfile(): Promise<JigoAccountProfile> {
+  return request('/account/profile')
+}
+
+export async function logoutJigoCustomer(): Promise<{ authenticated: false }> {
+  const response = await fetch('/auth/customer/logout', { method: 'POST', credentials: 'same-origin' })
+  if (!response.ok) throw new ApiError(await errorMessage(response, 'Could not sign out.'), response.status)
+  return response.json()
 }

@@ -12,6 +12,11 @@ import { PluginsPage } from './components/plugins/PluginsPage'
 import { UnifiedDashboard } from './components/dashboard/UnifiedDashboard'
 import { LoginPage } from './components/auth/LoginPage'
 import { CollectionsPage } from './components/collections/CollectionsPage'
+import { SavedKnowledgePage } from './components/knowledge/SavedKnowledgePage'
+import { TeamPage } from './components/team/TeamPage'
+import { InvitationAcceptancePage } from './components/team/InvitationAcceptancePage'
+import { AdminPaymentsPage } from './components/admin/AdminPaymentsPage'
+import { CustomerBillingPage } from './components/billing/CustomerBillingPage'
 import { ApiError, createBrowserSession, getHealth } from './lib/api'
 import {
   clearRuntimeApiKey,
@@ -21,9 +26,13 @@ import { translate as tr } from './lib/i18n'
 
 const PAGES: Record<string, () => React.ReactElement> = {
   dashboard: UnifiedDashboard,
+  payments: AdminPaymentsPage,
+  billing: CustomerBillingPage,
   chat: ChatPage,
   documents: DocumentsPage,
   collections: CollectionsPage,
+  knowledge: SavedKnowledgePage,
+  team: TeamPage,
   settings: SettingsPage,
   health: HealthPage,
   connectors: ConnectorsPage,
@@ -105,6 +114,18 @@ export function App() {
     }
   }, [locale, widgetMode, widgetParentOrigin])
 
+  const handleCustomerLogin = async () => {
+    setAuthState('checking')
+    setAuthError(null)
+    try {
+      await getHealth()
+      setAuthState('authenticated')
+    } catch (error) {
+      setAuthState('unauthenticated')
+      setAuthError(error instanceof Error ? error.message : tr(locale, 'login.authFailed'))
+    }
+  }
+
   const handleLogin = async (apiKey: string) => {
     setAuthState('checking')
     setAuthError(null)
@@ -130,7 +151,7 @@ export function App() {
   }
 
   if (authState === 'unauthenticated') {
-    return <LoginPage onLogin={handleLogin} errorMessage={authError || undefined} />
+    return <LoginPage onLogin={handleLogin} onCustomerLogin={handleCustomerLogin} errorMessage={authError || undefined} />
   }
 
   if (authState === 'unavailable') {
@@ -146,6 +167,10 @@ export function App() {
 
   if (widgetMode) {
     return <ChatPage compact />
+  }
+
+  if (window.location.pathname === '/invite') {
+    return <InvitationAcceptancePage />
   }
 
   return (

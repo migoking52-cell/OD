@@ -1,9 +1,10 @@
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import type { AppContext } from '../../bootstrap.js'
 import { requireRole, requireScope } from '../middleware/auth.js'
 import { resolveRequestWorkspaceId } from '../workspace.js'
 import type { ConnectorPlugin, PluginContext } from 'opendocuments-core'
 import { dirname } from 'node:path'
+import { checkConnectorEntitlement } from '../customer-entitlement-plans.js'
 
 const GITHUB_REPO_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
 const GITHUB_BRANCH_PATTERN = /^[A-Za-z0-9._/-]+$/
@@ -115,6 +116,20 @@ async function createGitHubConnector(config: GitHubConnectorConfig, dataDir: str
   }
   await connector.setup(connectorCtx)
   return connector
+}
+
+function connectorEntitlementError(c: Context, ctx: AppContext, workspaceId: string) {
+  const auth = c.get('auth')
+  if (!auth || !('record' in auth) || !auth.record) return null
+  const quota = checkConnectorEntitlement(ctx, auth.record.userId, workspaceId)
+  if (!quota.isCustomer || quota.allowed) return null
+  return c.json({
+    code: 'CONNECTOR_PLAN_LIMIT_REACHED',
+    error: 'Your plan has reached its connected-source limit.',
+    plan: quota.plan,
+    used: quota.used,
+    limit: quota.limit,
+  }, 429)
 }
 
 export function adminRoutes(ctx: AppContext) {
@@ -357,6 +372,8 @@ export function adminRoutes(ctx: AppContext) {
 
   app.post('/api/v1/admin/connectors/github', requireRole('admin'), requireScope('admin'), async (c) => {
     const workspaceId = resolveRequestWorkspaceId(c, ctx)
+    const entitlementError = connectorEntitlementError(c, ctx, workspaceId)
+    if (entitlementError) return entitlementError
     const body = (await c.req.json<GitHubConnectorRequest>().catch(() => ({}))) as GitHubConnectorRequest
     const repo = body.repo?.trim()
     const branch = body.branch?.trim() || 'main'
@@ -428,6 +445,8 @@ export function adminRoutes(ctx: AppContext) {
 
   app.post('/api/v1/admin/connectors/:type', requireRole('admin'), requireScope('admin'), async (c) => {
     const workspaceId = resolveRequestWorkspaceId(c, ctx)
+    const entitlementError = connectorEntitlementError(c, ctx, workspaceId)
+    if (entitlementError) return entitlementError
     const type = c.req.param('type') || ''
     if (!CONFIGURABLE_CONNECTOR_TYPES.has(type)) {
       return c.json({ error: `Unsupported configurable connector type: ${type}` }, 400)
@@ -505,6 +524,49 @@ export function adminRoutes(ctx: AppContext) {
     } catch (error) {
       return c.json({ error: error instanceof Error ? error.message : String(error) }, 404)
     }
+  })
+
+
+  app.get('/api/v1/admin/payment-summary', requireRole('admin'), requireScope('admin'), (c) => {
+    const requestedDays = Number.parseInt(c.req.query('days') || '7', 10)
+    const days = Number.isSafeInteger(requestedDays) ? Math.min(Math.max(requestedDays, 1), 90) : 7
+    const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString()
+    const totals = ctx.db.get<{
+      order_count: number; pending_count: number; succeeded_count: number;
+      failed_count: number; refunded_count: number; succeeded_minor: number;
+    }>(
+      `SELECT COUNT(*) AS order_count,
+        SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending_count,
+        SUM(CASE WHEN status = 'succeeded' THEN 1 ELSE 0 END) AS succeeded_count,
+        SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed_count,
+        SUM(CASE WHEN status = 'refunded' THEN 1 ELSE 0 END) AS refunded_count,
+        COALESCE(SUM(CASE WHEN status = 'succeeded' THEN amount_minor ELSE 0 END), 0) AS succeeded_minor
+       FROM payment_orders WHERE created_at >= ?`,
+      [since],
+    )
+    const daily = ctx.db.all<{ day: string; orders: number; succeeded: number; succeeded_minor: number }>(
+      `SELECT date(created_at) AS day, COUNT(*) AS orders,
+        SUM(CASE WHEN status = 'succeeded' THEN 1 ELSE 0 END) AS succeeded,
+        COALESCE(SUM(CASE WHEN status = 'succeeded' THEN amount_minor ELSE 0 END), 0) AS succeeded_minor
+       FROM payment_orders WHERE created_at >= ? GROUP BY date(created_at) ORDER BY day ASC`,
+      [since],
+    )
+    return c.json({
+      days,
+      currency: (process.env.JIGO_PAYMENT_CURRENCY || '').toUpperCase() || null,
+      mode: 'test_only',
+      livePaymentsEnabled: false,
+      totals: {
+        orders: totals?.order_count ?? 0,
+        pending: totals?.pending_count ?? 0,
+        succeeded: totals?.succeeded_count ?? 0,
+        failed: totals?.failed_count ?? 0,
+        refunded: totals?.refunded_count ?? 0,
+        succeededMinor: totals?.succeeded_minor ?? 0,
+      },
+      daily,
+      note: 'Test-mode order ledger only. No live payments are processed by this endpoint.',
+    })
   })
 
   return app

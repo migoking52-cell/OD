@@ -1,9 +1,10 @@
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import { streamSSE } from 'hono/streaming'
 import type { AppContext } from '../../bootstrap.js'
 import { getWorkspaceServices, resolveRequestWorkspaceId } from '../workspace.js'
 import { requireScope } from '../middleware/auth.js'
 import type { ConfidenceResult, SearchResult } from 'opendocuments-core'
+import { consumeCustomerAiRequest } from '../customer-entitlements.js'
 
 function persistQueryLog(
   ctx: AppContext,
@@ -50,6 +51,22 @@ function getConversationHistory(
   return recent
     .map((message) => `${message.role === 'user' ? 'User' : 'Assistant'}: ${message.content.substring(0, 500)}`)
     .join('\n')
+}
+
+function customerQuotaError(c: Context, ctx: AppContext) {
+  const auth = c.get('auth')
+  if (!auth || !('record' in auth) || !auth.record) return null
+  const quota = consumeCustomerAiRequest(ctx, auth.record.userId)
+  if (!quota.isCustomer || quota.allowed) return null
+  return c.json({
+    code: 'AI_DAILY_LIMIT_REACHED',
+    error: 'You have reached your daily AI request limit.',
+    plan: quota.plan,
+    used: quota.used,
+    limit: quota.limit,
+    remaining: quota.remaining,
+    resetsAt: new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00.000Z').getTime() + 86400000,
+  }, 429)
 }
 
 export function chatRoutes(ctx: AppContext) {
@@ -106,6 +123,8 @@ export function chatRoutes(ctx: AppContext) {
       conversationHistory = getConversationHistory(conversationManager, body.conversationId)
     }
 
+    const quotaError = customerQuotaError(c, ctx)
+    if (quotaError) return quotaError
     const startTime = Date.now()
     const result = await ragEngine.query({ query: body.query.trim(), profile: body.profile, conversationHistory })
     const responseTimeMs = Date.now() - startTime
@@ -161,6 +180,8 @@ export function chatRoutes(ctx: AppContext) {
       streamConversationHistory = getConversationHistory(conversationManager, body.conversationId)
     }
 
+    const quotaError = customerQuotaError(c, ctx)
+    if (quotaError) return quotaError
     return streamSSE(c, async (stream) => {
       const startTime = Date.now()
       let fullAnswer = ''

@@ -3,6 +3,8 @@ import type { AppContext } from '../../bootstrap.js'
 import { getWorkspaceServices } from '../workspace.js'
 import { requireScope } from '../middleware/auth.js'
 import { createHash } from 'node:crypto'
+import { getCustomerPlan } from '../customer-entitlement-plans.js'
+import { consumeCustomerAiRequest } from '../customer-entitlements.js'
 
 export function documentRoutes(ctx: AppContext) {
   const app = new Hono()
@@ -35,6 +37,70 @@ export function documentRoutes(ctx: AppContext) {
     const doc = store.getDocument(id)
     if (!doc) return c.json({ error: 'Document not found' }, 404)
     return c.json(doc)
+  })
+
+  app.post('/api/v1/documents/:id/analyze', requireScope('document:read'), async (c) => {
+    const auth = c.get('auth')
+    if (!auth || !('record' in auth) || !auth.record) {
+      return c.json({ error: 'Professional document analysis is available to signed-in Jigo customers.' }, 403)
+    }
+    const plan = getCustomerPlan(ctx, auth.record.userId)
+    if (plan !== 'professional') {
+      return c.json({ code: 'PROFESSIONAL_REQUIRED', error: 'Professional document analysis requires the Professional plan.', plan: plan || 'free' }, 403)
+    }
+
+    const id = c.req.param('id')
+    if (!id) return c.json({ error: 'Document id required' }, 400)
+    const { store } = getWorkspaceServices(c, ctx)
+    const document = store.getDocument(id)
+    if (!document) return c.json({ error: 'Document not found in your active workspace.' }, 404)
+    if (document.status !== 'indexed' || document.chunk_count < 1) {
+      return c.json({ error: 'This document must be fully indexed before it can be analyzed.' }, 409)
+    }
+
+    if (ctx.readiness.modelStatus !== 'ready') {
+      return c.json({ error: 'The configured language model is unavailable. Please try again when the model is ready.' }, 503)
+    }
+    const model = ctx.registry.getModels().find((candidate) => candidate.capabilities.llm && typeof candidate.generate === 'function')
+    if (!model?.generate) return c.json({ error: 'The configured language model is unavailable.' }, 503)
+
+    const sourceChunks = await store.getDocumentChunks(document.id)
+    const sourceText = sourceChunks.join('\n\n').slice(0, 48000)
+    if (!sourceText.trim()) return c.json({ error: 'No readable indexed text was found for this document.' }, 422)
+
+    const quota = consumeCustomerAiRequest(ctx, auth.record.userId)
+    if (quota.isCustomer && !quota.allowed) {
+      return c.json({ code: 'AI_DAILY_LIMIT_REACHED', error: 'Your daily AI request limit has been reached.', used: quota.used, limit: quota.limit, resetsAt: new Date(Date.now() + 86400000).toISOString() }, 429)
+    }
+
+    const prompt = [
+      'You are Jigo Professional, an evidence-focused document analyst.',
+      'Analyze only the source text supplied below. Do not invent facts or imply that missing information is present.',
+      'Return a structured report with: Executive summary; Key findings; Important dates, names and figures; Risks or inconsistencies; Questions the document leaves unanswered.',
+      'Cite section headings or short source excerpts for important findings. Clearly label uncertainty and distinguish facts from interpretation.',
+      `Document title: ${document.title}`,
+      'SOURCE DOCUMENT:',
+      sourceText,
+    ].join('\n\n')
+
+    try {
+      let analysis = ''
+      for await (const part of model.generate(prompt, { temperature: 0.2, maxTokens: 2400 })) {
+        analysis += part
+        if (analysis.length > 24000) break
+      }
+      if (!analysis.trim()) return c.json({ error: 'The analysis model returned an empty response. Please try again.' }, 502)
+      return c.json({
+        documentId: document.id,
+        documentTitle: document.title,
+        analysis,
+        sourceChunks: sourceChunks.length,
+        plan: 'professional',
+        generatedAt: new Date().toISOString(),
+      })
+    } catch {
+      return c.json({ error: 'Document analysis failed. Please try again.' }, 502)
+    }
   })
 
   app.delete('/api/v1/documents/:id', requireScope('document:write'), async (c) => {
