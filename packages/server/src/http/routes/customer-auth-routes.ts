@@ -105,7 +105,7 @@ export function customerAuthRoutes(ctx: AppContext) {
     if (!process.env.RESEND_API_KEY || !process.env.JIGO_EMAIL_FROM) {
       return c.json({ error: 'Account email delivery is not configured. Registration is unavailable until email is configured.' }, 503)
     }
-    const body = await c.req.json<{ email?: unknown; password?: unknown }>().catch(() => ({}))
+    const body = await c.req.json<{ email?: unknown; password?: unknown; invitationToken?: unknown }>().catch(() => ({}))
     const email = typeof body.email === 'string' ? body.email.trim() : ''
     const password = typeof body.password === 'string' ? body.password : ''
     if (email.length > 254 || !/^[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?(?:\.[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?)+$/i.test(email)) {
@@ -150,7 +150,7 @@ export function customerAuthRoutes(ctx: AppContext) {
       return c.json({ error: 'Account email URL is not configured.' }, 503)
     }
     const verifyUrl = new URL('/verify-email', appBaseUrl)
-    verifyUrl.searchParams.set('token', token)
+    verifyUrl.searchParams.set('token', token)\n    if (typeof body.invitationToken === 'string' && body.invitationToken.length >= 20 && body.invitationToken.length <= 256) {\n      verifyUrl.searchParams.set('invitationToken', body.invitationToken)\n    }
     const sent = await sendAccountEmail(email, 'Verify your jigo email', `<p>Welcome to jigo.</p><p>Verify your email using the link below. This link expires in 30 minutes.</p><p><a href="${verifyUrl.toString()}">Verify email</a></p>`)
     if (!sent) {
       ctx.db.run('DELETE FROM customer_accounts WHERE id = ?', [accountId])
