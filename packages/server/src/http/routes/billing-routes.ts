@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import { randomUUID } from 'node:crypto'
 import type { AppContext } from '../../bootstrap.js'
 
 function sessionKey(cookie?: string): string | null {
@@ -110,6 +111,75 @@ export function billingRoutes(ctx: AppContext) {
     // provider may continue collecting renewals. Provider-side cancellation
     // must be confirmed before this record is changed.
     return c.json({ error: 'Provider-side cancellation is not configured yet. No cancellation was submitted.' }, 501)
+  })
+
+
+  // Payment orders are recorded in test mode only. A successful test order
+  // never changes subscription entitlements; live checkout/webhooks are not wired.
+  app.post('/api/v1/account/payment-orders', async (c) => {
+    const raw = sessionKey(c.req.header('Cookie'))
+    const auth = raw ? ctx.apiKeyManager.validate(raw) : null
+    if (!auth) return c.json({ error: 'Authentication required' }, 401)
+    const customer = ctx.db.get<{ id: string }>(
+      "SELECT id FROM customer_accounts WHERE id = ? AND status = 'active'",
+      [auth.record.userId],
+    )
+    if (!customer) return c.json({ error: 'An active Jigo customer account is required.' }, 401)
+
+    const body = await c.req.json<{ plan?: unknown; idempotencyKey?: unknown }>().catch(() => ({}))
+    const plan = body.plan === 'premium' || body.plan === 'professional' ? body.plan : null
+    if (!plan) return c.json({ error: 'Choose Premium or Professional.' }, 400)
+    const key = typeof body.idempotencyKey === 'string' ? body.idempotencyKey.trim() : ''
+    if (!/^[A-Za-z0-9._:-]{8,100}$/.test(key)) {
+      return c.json({ error: 'A valid idempotencyKey (8–100 characters) is required.' }, 400)
+    }
+
+    const existing = ctx.db.get<{
+      id: string; plan: string; status: string; amount_minor: number; currency: string;
+      provider: string; mode: string; created_at: string;
+    }>(
+      'SELECT id, plan, status, amount_minor, currency, provider, mode, created_at FROM payment_orders WHERE account_id = ? AND idempotency_key = ?',
+      [customer.id, key],
+    )
+    if (existing) return c.json({ order: existing, reused: true })
+
+    const priceVariable = plan === 'premium' ? 'JIGO_PREMIUM_PRICE_MINOR' : 'JIGO_PROFESSIONAL_PRICE_MINOR'
+    const amount = Number.parseInt(process.env[priceVariable] || '', 10)
+    const currency = (process.env.JIGO_PAYMENT_CURRENCY || '').toUpperCase()
+    if (!Number.isSafeInteger(amount) || amount <= 0 || !/^[A-Z]{3}$/.test(currency)) {
+      return c.json({ error: 'Payment pricing is not configured. No order was created.' }, 503)
+    }
+
+    const id = randomUUID()
+    const now = new Date().toISOString()
+    ctx.db.run(
+      "INSERT INTO payment_orders (id, account_id, plan, provider, mode, status, amount_minor, currency, idempotency_key, created_at, updated_at) VALUES (?, ?, ?, 'paygate_to', 'test', 'pending', ?, ?, ?, ?, ?)",
+      [id, customer.id, plan, amount, currency, key, now, now],
+    )
+    return c.json({
+      order: { id, plan, provider: 'paygate_to', mode: 'test', status: 'pending', amountMinor: amount, currency, createdAt: now },
+      checkoutEnabled: false,
+      message: 'Order recorded for integration testing. No payment was taken and no paid access was granted.',
+    }, 201)
+  })
+
+  app.get('/api/v1/account/payment-orders', (c) => {
+    const raw = sessionKey(c.req.header('Cookie'))
+    const auth = raw ? ctx.apiKeyManager.validate(raw) : null
+    if (!auth) return c.json({ error: 'Authentication required' }, 401)
+    const customer = ctx.db.get<{ id: string }>(
+      "SELECT id FROM customer_accounts WHERE id = ? AND status = 'active'",
+      [auth.record.userId],
+    )
+    if (!customer) return c.json({ error: 'An active Jigo customer account is required.' }, 401)
+    const orders = ctx.db.all<{
+      id: string; plan: string; provider: string; mode: string; status: string;
+      amount_minor: number; currency: string; created_at: string; updated_at: string;
+    }>(
+      'SELECT id, plan, provider, mode, status, amount_minor, currency, created_at, updated_at FROM payment_orders WHERE account_id = ? ORDER BY created_at DESC LIMIT 50',
+      [customer.id],
+    )
+    return c.json({ orders })
   })
 
   return app
