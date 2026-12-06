@@ -36,7 +36,8 @@ describe('Jigo subscription and advertising entitlements', () => {
       "INSERT INTO customer_subscriptions (id, account_id, plan, status, created_at, updated_at) VALUES (?, ?, ?, 'active', ?, ?)",
       [crypto.randomUUID(), id, plan, now, now],
     )
-    const key = ctx.apiKeyManager.create({ name: 'jigo-browser-session', userId: id }).rawKey
+    const workspace = ctx.workspaceManager.list()[0]
+    const key = ctx.apiKeyManager.create({ name: 'jigo-browser-session', workspaceId: workspace.id, userId: id, role: 'member' }).rawKey
     return key
   }
 
