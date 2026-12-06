@@ -359,3 +359,21 @@ export async function listJigoWorkspaces(): Promise<{ workspaces: JigoWorkspace[
 export async function switchJigoWorkspace(workspaceId: string): Promise<{ switched: boolean; workspaceId: string }> {
   return request('/account/team/switch-workspace', { method: 'POST', body: JSON.stringify({ workspaceId }) })
 }
+
+
+export interface JigoAccountProfile {
+  email: string
+  workspace: string
+  role: string
+  plan: string
+}
+
+export async function getJigoAccountProfile(): Promise<JigoAccountProfile> {
+  return request('/account/profile')
+}
+
+export async function logoutJigoCustomer(): Promise<{ authenticated: false }> {
+  const response = await fetch('/auth/customer/logout', { method: 'POST', credentials: 'same-origin' })
+  if (!response.ok) throw new ApiError(await errorMessage(response, 'Could not sign out.'), response.status)
+  return response.json()
+}
