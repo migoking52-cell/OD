@@ -15,6 +15,7 @@ import { CollectionsPage } from './components/collections/CollectionsPage'
 import { SavedKnowledgePage } from './components/knowledge/SavedKnowledgePage'
 import { TeamPage } from './components/team/TeamPage'
 import { InvitationAcceptancePage } from './components/team/InvitationAcceptancePage'
+import { AdminPaymentsPage } from './components/admin/AdminPaymentsPage'
 import { ApiError, createBrowserSession, getHealth } from './lib/api'
 import {
   clearRuntimeApiKey,
@@ -24,6 +25,7 @@ import { translate as tr } from './lib/i18n'
 
 const PAGES: Record<string, () => React.ReactElement> = {
   dashboard: UnifiedDashboard,
+  payments: AdminPaymentsPage,
   chat: ChatPage,
   documents: DocumentsPage,
   collections: CollectionsPage,
