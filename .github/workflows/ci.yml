@@ -7,6 +7,13 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   OPENDOCUMENTS_PROBE_RETRIES: "1"
   OPENDOCUMENTS_PROBE_DELAY_MS: "0"
@@ -14,7 +21,9 @@ env:
 jobs:
   ci:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     strategy:
+      fail-fast: false
       matrix:
         node-version: [20, 22]
 
@@ -24,8 +33,9 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: ${{ matrix.node-version }}
+          cache: npm
 
-      - run: npm install
+      - run: npm ci
       - run: npm run build
       - run: npm run typecheck
       - run: git diff --check
