@@ -17,6 +17,8 @@ describe('JIGO payment order ledger', () => {
     premium: process.env.JIGO_PREMIUM_PRICE_MINOR,
     professional: process.env.JIGO_PROFESSIONAL_PRICE_MINOR,
     currency: process.env.JIGO_PAYMENT_CURRENCY,
+    webhookMode: process.env.JIGO_PAYGATE_WEBHOOK_MODE,
+    webhookSecret: process.env.JIGO_PAYGATE_WEBHOOK_SECRET,
   }
 
   beforeEach(async () => {
@@ -58,6 +60,10 @@ describe('JIGO payment order ledger', () => {
     else process.env.JIGO_PROFESSIONAL_PRICE_MINOR = previous.professional
     if (previous.currency === undefined) delete process.env.JIGO_PAYMENT_CURRENCY
     else process.env.JIGO_PAYMENT_CURRENCY = previous.currency
+    if (previous.webhookMode === undefined) delete process.env.JIGO_PAYGATE_WEBHOOK_MODE
+    else process.env.JIGO_PAYGATE_WEBHOOK_MODE = previous.webhookMode
+    if (previous.webhookSecret === undefined) delete process.env.JIGO_PAYGATE_WEBHOOK_SECRET
+    else process.env.JIGO_PAYGATE_WEBHOOK_SECRET = previous.webhookSecret
   })
 
   it('creates a pending test order without granting a paid subscription', async () => {
