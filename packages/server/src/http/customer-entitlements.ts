@@ -1,4 +1,4 @@
-import type { AppContext } from '../../bootstrap.js'
+import type { AppContext } from '../bootstrap.js'
 
 export interface CustomerAiQuotaResult {
   isCustomer: boolean
