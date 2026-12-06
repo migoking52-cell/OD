@@ -49,8 +49,10 @@ export function documentRoutes(ctx: AppContext) {
       return c.json({ code: 'PROFESSIONAL_REQUIRED', error: 'Professional document analysis requires the Professional plan.', plan: plan || 'free' }, 403)
     }
 
+    const id = c.req.param('id')
+    if (!id) return c.json({ error: 'Document id required' }, 400)
     const { store } = getWorkspaceServices(c, ctx)
-    const document = store.getDocument(c.req.param('id'))
+    const document = store.getDocument(id)
     if (!document) return c.json({ error: 'Document not found in your active workspace.' }, 404)
     if (document.status !== 'indexed' || document.chunk_count < 1) {
       return c.json({ error: 'This document must be fully indexed before it can be analyzed.' }, 409)
