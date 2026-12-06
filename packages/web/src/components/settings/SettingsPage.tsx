@@ -57,7 +57,10 @@ function Field({ label, value }: { label: string; value: ReactNode }) {
 export function SettingsPage() {
   const { profile, setProfile, theme, setTheme, locale, setLocale } = useAppStore()
   const t = (key: string, values?: Record<string, string | number>) => tr(locale, key, values)
-  const [account, setAccount] = useState<JigoAccountProfile | null>(null)\n  const [accountError, setAccountError] = useState<string | null>(null)\n  const [accountBusy, setAccountBusy] = useState(false)\n  const [health, setHealth] = useState<{ status: string; version: string } | null>(null)
+  const [account, setAccount] = useState<JigoAccountProfile | null>(null)
+  const [accountError, setAccountError] = useState<string | null>(null)
+  const [accountBusy, setAccountBusy] = useState(false)
+  const [health, setHealth] = useState<{ status: string; version: string } | null>(null)
   const [workbench, setWorkbench] = useState<WorkbenchResponse | null>(null)
   const [models, setModels] = useState<BenchmarkModel[]>([])
   const [subscription, setSubscription] = useState<SubscriptionInfo | null>(null)
@@ -74,7 +77,8 @@ export function SettingsPage() {
         getWorkbench(),
         getPluginHealth().catch(() => ({ plugins: [] })),
       ])
-      setHealth(nextHealth)\n      try { setAccount(await getJigoAccountProfile()); setAccountError(null) } catch (accountErr) { setAccount(null); setAccountError(accountErr instanceof Error ? accountErr.message : 'Account details are unavailable.') }
+      setHealth(nextHealth)
+      try { setAccount(await getJigoAccountProfile()); setAccountError(null) } catch (accountErr) { setAccount(null); setAccountError(accountErr instanceof Error ? accountErr.message : 'Account details are unavailable.') }
       setWorkbench(nextWorkbench)
       setModels(modelData.plugins
         .filter((plugin) => plugin.type === 'model')
