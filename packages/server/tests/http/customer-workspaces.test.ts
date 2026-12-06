@@ -170,6 +170,17 @@ describe('Jigo customer workspace switching', () => {
     const rotatedKey = decodeURIComponent(cookie!.match(/opendocuments_session=([^;]+)/)![1])
     expect(ctx.apiKeyManager.validate(inviteeSession)).toBeNull()
     expect(ctx.apiKeyManager.validate(rotatedKey)?.record.workspaceId).toBe(firstWorkspaceId)
+
+    const replay = await app.request('/api/v1/account/team/invitations/accept', {
+      method: 'POST',
+      headers: {
+        Cookie: `opendocuments_session=${encodeURIComponent(rotatedKey)}`,
+        Origin: 'https://jigo.example.test',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ token }),
+    })
+    expect(replay.status).toBe(404)
   })
 
   it('rejects a session whose active workspace membership has been revoked without falling back', async () => {
@@ -270,6 +281,48 @@ describe('Jigo customer workspace switching', () => {
       'SELECT user_id FROM workspace_members WHERE workspace_id = ? AND user_id = ?',
       [firstWorkspaceId, accountId],
     )).toBeTruthy()
+  })
+
+
+  it('rejects an expired invitation without adding workspace membership', async () => {
+    const now = new Date().toISOString()
+    ctx.db.run(
+      'INSERT INTO customer_subscriptions (id, account_id, plan, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+      [crypto.randomUUID(), accountId, 'professional', 'active', now, now],
+    )
+    const inviteeId = crypto.randomUUID()
+    const inviteeEmail = 'expired-invitee@example.test'
+    ctx.db.run(
+      "INSERT INTO customer_accounts (id, email, email_normalized, password_hash, status, email_verified_at, created_at, updated_at) VALUES (?, ?, ?, ?, 'active', ?, ?, ?)",
+      [inviteeId, inviteeEmail, inviteeEmail, 'test-hash', now, now, now],
+    )
+    const inviteeSession = ctx.apiKeyManager.create({
+      name: 'jigo-expired-invitee-session',
+      workspaceId: firstWorkspaceId,
+      userId: inviteeId,
+      role: 'member',
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    }).rawKey
+    const token = 'expired-test-invitation-token-with-sufficient-length'
+    ctx.db.run(
+      'INSERT INTO customer_team_invitations (id, workspace_id, inviter_account_id, invitee_email, token_hash, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
+      [crypto.randomUUID(), firstWorkspaceId, accountId, inviteeEmail, createHash('sha256').update(token).digest('hex'), new Date(Date.now() - 60_000).toISOString()],
+    )
+
+    const response = await app.request('/api/v1/account/team/invitations/accept', {
+      method: 'POST',
+      headers: {
+        Cookie: `opendocuments_session=${encodeURIComponent(inviteeSession)}`,
+        Origin: 'https://jigo.example.test',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ token }),
+    })
+    expect(response.status).toBe(404)
+    expect(ctx.db.get(
+      'SELECT user_id FROM workspace_members WHERE workspace_id = ? AND user_id = ?',
+      [firstWorkspaceId, inviteeId],
+    )).toBeNull()
   })
 
 })
