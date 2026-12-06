@@ -20,7 +20,7 @@ import {
 } from 'lucide-react'
 import { translate as tr, type Locale } from '../../lib/i18n'
 
-type PageId = 'chat' | 'documents' | 'collections' | 'knowledge' | 'team' | 'connectors' | 'health' | 'settings' | 'payments'
+type PageId = 'chat' | 'documents' | 'collections' | 'knowledge' | 'team' | 'connectors' | 'health' | 'settings' | 'payments' | 'billing'
 
 const NAV_ITEMS: { id: PageId; labelKey: string; icon: ReactNode }[] = [
   { id: 'chat', labelKey: 'nav.ask', icon: <Search size={19} strokeWidth={2} /> },
@@ -30,7 +30,8 @@ const NAV_ITEMS: { id: PageId; labelKey: string; icon: ReactNode }[] = [
   { id: 'team', labelKey: 'Team', icon: <Users size={19} strokeWidth={1.9} /> },
   { id: 'connectors', labelKey: 'nav.connections', icon: <Link2 size={19} strokeWidth={1.9} /> },
   { id: 'health', labelKey: 'nav.activity', icon: <Clock3 size={19} strokeWidth={1.9} /> },
-  { id: 'payments', labelKey: 'Payments', icon: <ShieldCheck size={19} strokeWidth={1.9} /> },
+  { id: 'billing', labelKey: 'Billing history', icon: <ShieldCheck size={19} strokeWidth={1.9} /> },
+  { id: 'payments', labelKey: 'Payment admin', icon: <ShieldCheck size={19} strokeWidth={1.9} /> },
 ]
 
 function NavButton({ item, active, locale, onClick }: { item: { id: PageId; labelKey: string; icon: ReactNode }; active: boolean; locale: Locale; onClick: () => void }) {
