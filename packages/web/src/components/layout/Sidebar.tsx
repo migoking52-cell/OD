@@ -144,7 +144,7 @@ export function Sidebar() {
     void refreshConversations()
     let cancelled = false
     void getJigoAccountProfile().then((profile) => {
-      if (!cancelled) setIsJigoAdmin(profile.role === 'admin' || profile.role === 'owner')
+      if (!cancelled) setIsJigoAdmin(profile.role === 'admin')
     }).catch(() => { if (!cancelled) setIsJigoAdmin(false) })
     return () => { cancelled = true }
   }, [])
