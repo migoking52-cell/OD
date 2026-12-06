@@ -59,6 +59,25 @@ export function customerFeatureRoutes(ctx: AppContext) {
     await next()
   })
 
+  app.get('/api/v1/account/profile', (c) => {
+    const customer = customerFromRequest(ctx, c.req.header('Cookie'))
+    if (!customer) return c.json({ error: 'Authentication required' }, 401)
+    const subscription = ctx.db.get<{ plan: string; status: string }>(
+      "SELECT plan, status FROM customer_subscriptions WHERE account_id = ? ORDER BY created_at DESC LIMIT 1",
+      [customer.account.id],
+    )
+    const workspace = ctx.db.get<{ name: string }>(
+      'SELECT name FROM workspaces WHERE id = ?',
+      [customer.workspaceId],
+    )
+    return c.json({
+      email: customer.account.email,
+      workspace: workspace?.name ?? 'Workspace',
+      role: customer.role,
+      plan: subscription?.status === 'active' ? subscription.plan : 'free',
+    })
+  })
+
   app.get('/api/v1/account/saved-knowledge', (c) => {
     const customer = customerFromRequest(ctx, c.req.header('Cookie'))
     if (!customer) return c.json({ error: 'Authentication required' }, 401)
