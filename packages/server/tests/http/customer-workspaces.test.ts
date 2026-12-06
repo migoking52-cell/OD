@@ -221,4 +221,55 @@ describe('Jigo customer workspace switching', () => {
     )?.count).toBe(100)
   })
 
+
+  it('returns only the authenticated customer profile and active workspace details', async () => {
+    const response = await app.request('/api/v1/account/profile', {
+      headers: { Cookie: `opendocuments_session=${encodeURIComponent(sessionKey)}` },
+    })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      email: 'member@example.test',
+      workspace: expect.any(String),
+      role: 'admin',
+      plan: 'free',
+    })
+  })
+
+  it('rejects account profile and team access without a customer session or required plan', async () => {
+    const anonymousProfile = await app.request('/api/v1/account/profile')
+    expect(anonymousProfile.status).toBe(401)
+
+    const teamWithoutProfessional = await app.request('/api/v1/account/team', {
+      headers: { Cookie: `opendocuments_session=${encodeURIComponent(sessionKey)}` },
+    })
+    expect(teamWithoutProfessional.status).toBe(403)
+  })
+
+  it('rejects accepting an invitation from a different verified email address', async () => {
+    const now = new Date().toISOString()
+    ctx.db.run(
+      'INSERT INTO customer_subscriptions (id, account_id, plan, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+      [crypto.randomUUID(), accountId, 'professional', 'active', now, now],
+    )
+    const token = 'another-test-invitation-token-with-sufficient-length'
+    ctx.db.run(
+      'INSERT INTO customer_team_invitations (id, workspace_id, inviter_account_id, invitee_email, token_hash, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
+      [crypto.randomUUID(), firstWorkspaceId, accountId, 'someone-else@example.test', createHash('sha256').update(token).digest('hex'), new Date(Date.now() + 60_000).toISOString()],
+    )
+    const response = await app.request('/api/v1/account/team/invitations/accept', {
+      method: 'POST',
+      headers: {
+        Cookie: `opendocuments_session=${encodeURIComponent(sessionKey)}`,
+        Origin: 'https://jigo.example.test',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ token }),
+    })
+    expect(response.status).toBe(403)
+    expect(ctx.db.get(
+      'SELECT user_id FROM workspace_members WHERE workspace_id = ? AND user_id = ?',
+      [firstWorkspaceId, accountId],
+    )).toBeTruthy()
+  })
+
 })
