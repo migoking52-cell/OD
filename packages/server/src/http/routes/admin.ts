@@ -553,6 +553,7 @@ export function adminRoutes(ctx: AppContext) {
     )
     return c.json({
       days,
+      currency: (process.env.JIGO_PAYMENT_CURRENCY || '').toUpperCase() || null,
       mode: 'test_only',
       livePaymentsEnabled: false,
       totals: {
