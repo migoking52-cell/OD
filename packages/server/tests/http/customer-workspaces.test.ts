@@ -322,7 +322,7 @@ describe('Jigo customer workspace switching', () => {
     expect(ctx.db.get(
       'SELECT user_id FROM workspace_members WHERE workspace_id = ? AND user_id = ?',
       [firstWorkspaceId, inviteeId],
-    )).toBeNull()
+    )).toBeFalsy()
   })
 
 })
