@@ -154,6 +154,17 @@ export async function shareConversation(id: string): Promise<{ shareUrl: string 
   return request(`/conversations/${encodeURIComponent(id)}/share`, { method: 'POST' })
 }
 
+// JIGO admin payment reporting
+export interface JigoPaymentSummary {
+  days: number; mode: 'test_only'; livePaymentsEnabled: false;
+  totals: { orders: number; pending: number; succeeded: number; failed: number; refunded: number; succeededMinor: number };
+  daily: Array<{ day: string; orders: number; succeeded: number; succeeded_minor: number }>;
+  note: string;
+}
+export async function getJigoPaymentSummary(days = 7): Promise<JigoPaymentSummary> {
+  return request(`/admin/payment-summary?days=${encodeURIComponent(String(days))}`)
+}
+
 // Admin
 export async function getAdminStats(): Promise<AdminStatsResponse> {
   return request('/admin/stats')
