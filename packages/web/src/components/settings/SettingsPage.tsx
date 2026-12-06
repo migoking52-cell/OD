@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { CheckCircle2, Monitor, Moon, RefreshCw, Server, Sun, Crown, Users } from 'lucide-react'
-import { getHealth, getPluginHealth, getWorkbench } from '../../lib/api'
+import { getHealth, getPluginHealth, getWorkbench, getJigoAccountProfile, logoutJigoCustomer, type JigoAccountProfile } from '../../lib/api'
 import { useAppStore } from '../../stores/appStore'
 import type { RAGProfile, WorkbenchResponse } from '../../lib/types'
 import { translate as tr } from '../../lib/i18n'
@@ -57,7 +57,7 @@ function Field({ label, value }: { label: string; value: ReactNode }) {
 export function SettingsPage() {
   const { profile, setProfile, theme, setTheme, locale, setLocale } = useAppStore()
   const t = (key: string, values?: Record<string, string | number>) => tr(locale, key, values)
-  const [health, setHealth] = useState<{ status: string; version: string } | null>(null)
+  const [account, setAccount] = useState<JigoAccountProfile | null>(null)\n  const [accountError, setAccountError] = useState<string | null>(null)\n  const [accountBusy, setAccountBusy] = useState(false)\n  const [health, setHealth] = useState<{ status: string; version: string } | null>(null)
   const [workbench, setWorkbench] = useState<WorkbenchResponse | null>(null)
   const [models, setModels] = useState<BenchmarkModel[]>([])
   const [subscription, setSubscription] = useState<SubscriptionInfo | null>(null)
@@ -74,7 +74,7 @@ export function SettingsPage() {
         getWorkbench(),
         getPluginHealth().catch(() => ({ plugins: [] })),
       ])
-      setHealth(nextHealth)
+      setHealth(nextHealth)\n      try { setAccount(await getJigoAccountProfile()); setAccountError(null) } catch (accountErr) { setAccount(null); setAccountError(accountErr instanceof Error ? accountErr.message : 'Account details are unavailable.') }
       setWorkbench(nextWorkbench)
       setModels(modelData.plugins
         .filter((plugin) => plugin.type === 'model')
@@ -136,6 +136,24 @@ export function SettingsPage() {
           </div>
         ) : (
           <div className="grid gap-5 lg:grid-cols-[1fr_1fr]">
+            <section className="rounded-lg border border-violet-200 bg-white p-5 shadow-sm lg:col-span-2">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-violet-700">JIGO ACCOUNT</p>
+                  <h3 className="mt-1 text-[18px] font-semibold text-slate-950">Account and profile</h3>
+                  <p className="mt-1 text-[13px] text-slate-500">Your signed-in account details and current workspace.</p>
+                </div>
+                <button type="button" disabled={accountBusy} onClick={async () => { setAccountBusy(true); try { await logoutJigoCustomer(); window.location.assign('/') } catch (err) { setAccountError(err instanceof Error ? err.message : 'Sign out failed.') } finally { setAccountBusy(false) } }} className="rounded-lg border border-slate-200 px-4 py-2 text-[12px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">{accountBusy ? 'Signing out…' : 'Sign out'}</button>
+              </div>
+              {accountError && <p role="status" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-[12px] text-amber-800">{accountError}</p>}
+              {account && <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <Field label="Email address" value={account.email} />
+                <Field label="Workspace" value={account.workspace} />
+                <Field label="Workspace role" value={account.role} />
+                <Field label="Current plan" value={account.plan} />
+              </div>}
+            </section>
+
             <SettingCard title={t('settings.appearance')} description={t('settings.appearanceDesc')}>
               <div className="grid grid-cols-3 gap-2">
                 {([
